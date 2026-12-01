@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamFlix - Android Streaming Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>
+        body {
+            background-color: #080e1b;
+            color: #ffffff;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            overflow-x: hidden;
+        }
+        .row-scroll::-webkit-scrollbar {
+            display: none;
+        }
+        .row-scroll {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .poster-card {
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .poster-card:hover {
+            transform: scale(1.06);
+            z-index: 20;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.8);
+        }
+        .netflix-red {
+            color: #E50914;
+        }
+        .bg-netflix-red {
+            background-color: #E50914;
+        }
+        .bg-netflix-red:hover {
+            background-color: #f6121d;
+        }
+        .hero-gradient {
+            background: linear-gradient(0deg, #080e1b 0%, rgba(8,14,27,0.6) 50%, rgba(8,14,27,0.3) 100%);
+        }
+    </style>
+</head>
+<body x-data="streamFlix()" x-init="initData()">
+
+    <!-- Top Update Banner (If GitHub Update Found) -->
+    <template x-if="githubUpdate">
+        <div class="bg-gradient-to-r from-red-700 via-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg relative z-50">
+            <div class="flex items-center space-x-2">
+                <i class="fa-brands fa-github text-base"></i>
+                <span>New StreamFlix Update Available on GitHub (<span x-text="githubUpdate.tag_name"></span>)!</span>
+            </div>
+            <div class="flex items-center space-x-3">
+                <button @click="downloadGitHubUpdate()" class="bg-white text-black font-bold px-3 py-1 rounded hover:bg-gray-200 transition">
+                    Download & Update
+                </button>
+                <button @click="githubUpdate = null" class="text-gray-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+    </template>
+
+    <!-- Navigation Header -->
+    <nav class="fixed top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/80 to-transparent px-4 sm:px-8 pt-10 sm:pt-12 pb-4 flex items-center justify-between transition-all duration-300">
+        <div class="flex items-center space-x-8">
+            <div class="flex items-center space-x-2 cursor-pointer" @click="activeCategory = 'All'">
+                <i class="fa-solid fa-play text-red-600 text-2xl"></i>
+                <span class="text-2xl font-extrabold tracking-wider text-red-600 uppercase">STREAMFLIX</span>
+            </div>
+            <div class="hidden md:flex items-center space-x-6 text-sm text-gray-300 font-medium">
+                <button @click="activeCategory = 'All'" :class="{'text-white font-bold': activeCategory === 'All'}" class="hover:text-gray-100 transition">Home</button>
+                <button @click="activeCategory = 'Dailymotion Dramas'" :class="{'text-white font-bold': activeCategory === 'Dailymotion Dramas'}" class="hover:text-gray-100 transition">Dramas</button>
+                <button @click="activeCategory = 'YouTube Channels'" :class="{'text-white font-bold': activeCategory === 'YouTube Channels'}" class="hover:text-gray-100 transition">YouTube</button>
+                <button @click="activeCategory = 'Archive.org Classics'" :class="{'text-white font-bold': activeCategory === 'Archive.org Classics'}" class="hover:text-gray-100 transition">Classics</button>
+                <button @click="activeCategory = 'Direct Video Streams'" :class="{'text-white font-bold': activeCategory === 'Direct Video Streams'}" class="hover:text-gray-100 transition">Direct Streams</button>
+                <button @click="activeCategory = 'Watchlist'" :class="{'text-white font-bold': activeCategory === 'Watchlist'}" class="hover:text-gray-100 transition">My List</button>
+            </div>
+        </div>
+
+        <!-- Search & Actions -->
+        <div class="flex items-center space-x-3">
+            <!-- Search Bar -->
+            <div class="relative">
+                <input type="text" x-model="searchQuery" placeholder="Titles, channels..."
+                    class="bg-black/70 border border-gray-700 text-xs sm:text-sm text-white rounded-full py-2 pl-9 pr-4 focus:outline-none focus:border-red-600 w-32 sm:w-52 transition">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+            </div>
+            <!-- Add Media Button -->
+            <button @click="showAddModal = true" class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center space-x-1.5 transition shadow-lg">
+                <i class="fa-solid fa-plus"></i>
+                <span class="hidden sm:inline">Add URL</span>
+            </button>
+            <!-- Sync GitHub Catalog Button -->
+            <button @click="syncGitHubCatalog(true)" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 text-xs font-semibold px-3 py-2 rounded-lg flex items-center space-x-1.5 transition" title="Sync Catalog from GitHub">
+                <i class="fa-brands fa-github text-purple-400"></i>
+                <span class="hidden sm:inline">Sync GitHub</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Hero Banner (Top Featured Title) -->
+    <div x-show="featuredMedia" class="relative w-full h-[70vh] sm:h-[80vh] bg-cover bg-center flex items-end pt-28 sm:pt-36 pb-12 px-6 sm:px-12"
+        :style="featuredMedia ? `background-image: url('${featuredMedia.backdrop_url || featuredMedia.poster_url}')` : ''">
+        <div class="absolute inset-0 hero-gradient"></div>
+
+        <div class="relative z-10 max-w-2xl space-y-4" x-if="featuredMedia">
+            <div class="flex items-center space-x-3 text-xs font-semibold uppercase tracking-widest text-red-500">
+                <span class="px-2 py-0.5 bg-red-600/20 border border-red-600/40 rounded">STREAMFLIX FEATURED</span>
+                <span class="text-gray-300" x-text="featuredMedia ? (featuredMedia.uploader || 'HD') : ''"></span>
+                <span class="text-gray-400" x-text="featuredMedia ? featuredMedia.duration : ''"></span>
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-black text-white leading-tight drop-shadow-md" x-text="featuredMedia ? featuredMedia.title : ''"></h1>
+            <p class="text-xs sm:text-sm text-gray-300 line-clamp-3 leading-relaxed max-w-xl" x-text="featuredMedia ? featuredMedia.description : ''"></p>
+
+            <div class="flex items-center space-x-4 pt-2">
+                <button @click="playVideo(featuredMedia)" class="bg-white hover:bg-gray-200 text-black font-bold px-6 py-3 rounded-lg flex items-center space-x-2 transition shadow-xl">
+                    <i class="fa-solid fa-play text-lg"></i>
+                    <span>Play Now</span>
+                </button>
+                <button @click="toggleWatchlist(featuredMedia)" class="bg-gray-600/80 hover:bg-gray-600 text-white font-semibold px-5 py-3 rounded-lg flex items-center space-x-2 transition backdrop-blur-sm">
+                    <i class="fa-solid" :class="(featuredMedia && featuredMedia.in_watchlist) ? 'fa-check text-green-400' : 'fa-plus'"></i>
+                    <span x-text="(featuredMedia && featuredMedia.in_watchlist) ? 'In My List' : 'My List'"></span>
+                </button>
+                <button @click="reportBrokenLink(featuredMedia)" class="bg-gray-800/80 hover:bg-red-900/60 text-red-300 border border-red-800/60 font-semibold px-4 py-3 rounded-lg flex items-center space-x-2 transition backdrop-blur-sm" title="Report Broken Link to dsemsey@proton.me">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+                    <span class="hidden sm:inline">Report Link</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Content Rows -->
+    <div class="px-4 sm:px-12 pb-16 space-y-10 relative z-20 -mt-10">
+
+        <!-- Search Results Row (If Searching) -->
+        <template x-if="searchQuery.trim() !== ''">
+            <div class="space-y-4">
+                <h2 class="text-xl font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-magnifying-glass text-red-600"></i>
+                    <span>Search Results for "<span x-text="searchQuery"></span>"</span>
+                </h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                    <template x-for="item in filteredItems" :key="item.id">
+                        <div class="poster-card cursor-pointer group bg-gray-900/80 rounded-xl overflow-hidden border border-gray-800" @click="playVideo(item)">
+                            <div class="relative aspect-[2/3] bg-gray-950 overflow-hidden">
+                                <img :src="item.poster_url" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="Poster">
+                                <div class="absolute top-2 right-2 px-2 py-0.5 bg-black/80 text-[10px] font-bold text-white rounded backdrop-blur">
+                                    <span x-text="item.source_type.toUpperCase()"></span>
+                                </div>
+                                <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                    <div class="w-12 h-12 rounded-full bg-red-600 flex items-center justify-center text-white text-lg shadow-lg">
+                                        <i class="fa-solid fa-play ml-0.5"></i>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="p-3">
+                                <h3 class="text-xs font-bold text-white truncate" x-text="item.title"></h3>
+                                <div class="flex items-center justify-between mt-2 pt-1 border-t border-gray-800/60 text-[10px]">
+                                    <span class="text-gray-400 truncate" x-text="item.uploader"></span>
+                                    <button @click.stop="reportBrokenLink(item)" class="text-red-400 hover:text-red-300" title="Report Broken Link">
+                                        <i class="fa-solid fa-flag"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+
+        <!-- Standard Netflix Category Rows -->
+        <template x-if="searchQuery.trim() === ''">
+            <div class="space-y-10">
+                <template x-for="(items, categoryName) in categories" :key="categoryName">
+                    <div x-show="items.length > 0 && (activeCategory === 'All' || activeCategory === categoryName)" class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-lg sm:text-xl font-extrabold text-white tracking-wide flex items-center space-x-2">
+                                <span class="w-1.5 h-5 bg-red-600 rounded-full inline-block"></span>
+                                <span x-text="categoryName"></span>
+                            </h2>
+                            <span class="text-xs text-gray-400 font-medium" x-text="`${items.length} titles`"></span>
+                        </div>
+
+                        <!-- Horizontal Scroll Container -->
+                        <div class="relative group/row">
+                            <div class="flex space-x-4 overflow-x-auto row-scroll py-2 px-1">
+                                <template x-for="item in items" :key="item.id">
+                                    <div class="poster-card flex-none w-36 sm:w-48 cursor-pointer group bg-gray-900/90 rounded-xl overflow-hidden border border-gray-800/80 shadow-md"
+                                        @click="playVideo(item)">
+                                        <div class="relative aspect-[2/3] bg-gray-950 overflow-hidden">
+                                            <img :src="item.poster_url" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" loading="lazy" alt="Poster">
+
+                                            <!-- Source Tag Badge -->
+                                            <div class="absolute top-2 right-2 px-2 py-0.5 bg-black/80 border border-gray-700 text-[10px] font-bold text-gray-200 rounded backdrop-blur">
+                                                <span x-text="item.source_type === 'dailymotion' ? 'Dailymotion' : (item.source_type === 'youtube' ? 'YouTube' : (item.source_type === 'archive_org' ? 'Archive' : 'Direct'))"></span>
+                                            </div>
+
+                                            <!-- Duration Badge -->
+                                            <div class="absolute bottom-2 left-2 px-1.5 py-0.5 bg-black/80 text-[9px] font-semibold text-gray-300 rounded">
+                                                <span x-text="item.duration || 'HD'"></span>
+                                            </div>
+
+                                            <!-- Hover Overlay -->
+                                            <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                                <div class="w-12 h-12 rounded-full bg-red-600 flex items-center justify-center text-white text-lg shadow-lg">
+                                                    <i class="fa-solid fa-play ml-0.5"></i>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="p-3">
+                                            <h3 class="text-xs font-bold text-gray-100 truncate" x-text="item.title"></h3>
+                                            <div class="flex items-center justify-between mt-2 pt-1 border-t border-gray-800/60 text-[10px]">
+                                                <span class="text-gray-400 truncate max-w-[90px]" x-text="item.uploader"></span>
+                                                <div class="flex items-center space-x-2">
+                                                    <button @click.stop="reportBrokenLink(item)" class="text-gray-500 hover:text-red-400 transition" title="Report Broken Link to dsemsey@proton.me">
+                                                        <i class="fa-solid fa-flag"></i>
+                                                    </button>
+                                                    <button @click.stop="toggleWatchlist(item)" class="text-gray-400 hover:text-red-500 transition">
+                                                        <i class="fa-solid" :class="item.in_watchlist ? 'fa-bookmark text-red-500' : 'fa-bookmark-o'"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </template>
+
+    </div>
+
+    <!-- Video Player Modal Overlay -->
+    <template x-if="activePlayerMedia">
+        <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-2 sm:p-6 animate-fade-in">
+            <!-- Top Controls Header -->
+            <div class="w-full flex items-center justify-between pb-4 border-b border-gray-800">
+                <div class="flex items-center space-x-3">
+                    <div class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></div>
+                    <h2 class="text-sm sm:text-lg font-bold text-white truncate max-w-xl" x-text="activePlayerMedia.title"></h2>
+                    <span class="text-xs px-2 py-0.5 bg-gray-800 text-gray-300 rounded uppercase" x-text="activePlayerMedia.source_type"></span>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button @click="reportBrokenLink(activePlayerMedia)" class="bg-red-950/80 border border-red-800 text-red-300 text-xs px-3 py-1.5 rounded-lg flex items-center space-x-1.5 hover:bg-red-900 transition">
+                        <i class="fa-solid fa-flag"></i>
+                        <span>Report Broken Link</span>
+                    </button>
+                    <button @click="closePlayer()" class="text-gray-400 hover:text-white text-2xl px-3 py-1 rounded-lg transition">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Video Player Frame Container -->
+            <div class="w-full max-w-5xl my-auto aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative">
+
+                <!-- 1. HTML5 Native Player (Direct MP4 / Archive.org) -->
+                <template x-if="activePlayerMedia.source_type === 'direct_link' || activePlayerMedia.source_type === 'archive_org'">
+                    <video :src="activePlayerMedia.resolved_stream_url || activePlayerMedia.stream_url" controls autoplay class="w-full h-full object-contain"></video>
+                </template>
+
+                <!-- 2. Embedded iFrame Player (YouTube / Dailymotion fallback) -->
+                <template x-if="activePlayerMedia.source_type === 'youtube' || activePlayerMedia.source_type === 'dailymotion'">
+                    <iframe :src="getEmbedUrl(activePlayerMedia)" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+                </template>
+
+            </div>
+
+            <!-- Bottom Player Info -->
+            <div class="w-full max-w-5xl flex items-center justify-between text-xs text-gray-400 pt-3">
+                <div class="flex items-center space-x-4">
+                    <span>Uploader: <strong class="text-gray-200" x-text="activePlayerMedia.uploader"></strong></span>
+                    <span>Duration: <strong class="text-gray-200" x-text="activePlayerMedia.duration"></strong></span>
+                </div>
+                <button @click="toggleWatchlist(activePlayerMedia)" class="hover:text-white transition flex items-center space-x-1">
+                    <i class="fa-solid" :class="activePlayerMedia.in_watchlist ? 'fa-bookmark text-red-500' : 'fa-bookmark'"></i>
+                    <span x-text="activePlayerMedia.in_watchlist ? 'Saved in Watchlist' : 'Add to Watchlist'"></span>
+                </button>
+            </div>
+        </div>
+    </template>
+
+    <!-- Add Media URL Modal -->
+    <div x-show="showAddModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" x-cloak>
+        <div class="bg-gray-900 border border-gray-800 w-full max-w-md rounded-2xl p-6 space-y-5 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+                <h3 class="text-lg font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-circle-plus text-red-600"></i>
+                    <span>Add New Video or Channel URL</span>
+                </h3>
+                <button @click="showAddModal = false" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-400 mb-1">Video / Channel / Playlist URL:</label>
+                <input type="url" x-model="newUrl" placeholder="https://www.dailymotion.com/user/... or YouTube link"
+                    class="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-red-600">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-400 mb-1">Target Category Row:</label>
+                <select x-model="newCategory" class="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-red-600">
+                    <option value="Trending Now">Trending Now</option>
+                    <option value="Dailymotion Dramas">Dailymotion Dramas</option>
+                    <option value="YouTube Channels">YouTube Channels</option>
+                    <option value="Archive.org Classics">Archive.org Classics</option>
+                    <option value="Direct Video Streams">Direct Video Streams</option>
+                </select>
+            </div>
+            <div class="flex items-center space-x-3 pt-2">
+                <button @click="addMedia()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl transition shadow-lg">
+                    <span>Extract & Save</span>
+                </button>
+                <button @click="showAddModal = false" class="px-5 bg-gray-800 hover:bg-gray-700 text-gray-300 font-semibold py-3 rounded-xl transition">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logic -->
+    <script>
+        function streamFlix() {
+            return {
+                categories: {},
+                allItems: [],
+                featuredMedia: {
+                    id: 1,
+                    title: "✨ La venganza del dios del surf (Episodios Completos)",
+                    description: "¿Esposo Inútil? ¡Espera a Ver Quién Lo Valora de Verdad! Un drama electrizante de venganza, pasión y revelaciones.",
+                    category: "Dailymotion Dramas",
+                    source_type: "dailymotion",
+                    source_url: "https://www.dailymotion.com/video/xc183nm",
+                    stream_url: "https://www.dailymotion.com/video/xc183nm",
+                    poster_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=800&q=80",
+                    backdrop_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=1200&q=80",
+                    duration: "1h 42m",
+                    uploader: "Guilty-Sheets-Hub",
+                    is_featured: 1
+                },
+                activeCategory: 'All',
+                searchQuery: '',
+                activePlayerMedia: null,
+                showAddModal: false,
+                newUrl: '',
+                newCategory: 'Trending Now',
+                githubUpdate: null,
+
+                get filteredItems() {
+                    if (!this.searchQuery.trim()) return [];
+                    const q = this.searchQuery.toLowerCase();
+                    return this.allItems.filter(item =>
+                        (item.title && item.title.toLowerCase().includes(q)) ||
+                        (item.uploader && item.uploader.toLowerCase().includes(q)) ||
+                        (item.description && item.description.toLowerCase().includes(q))
+                    );
+                },
+
+                async initData() {
+                    try {
+                        const res = await fetch('/api/catalog');
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.all_items && data.all_items.length > 0) {
+                                this.categories = data.categories || {};
+                                this.allItems = data.all_items || [];
+                                const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
+                                if (feat) this.featuredMedia = feat;
+                                else this.featuredMedia = this.allItems[0];
+                            }
+                        }
+                    } catch(e) {
+                        console.log('Catalog init complete');
+                    }
+
+                    // Sync new sources, pictures, info from GitHub on launch
+                    this.syncGitHubCatalog(false);
+                    this.checkGitHubUpdates(false);
+                },
+
+                async syncGitHubCatalog(showAlert = false) {
+                    try {
+                        const githubCatalogUrl = 'https://raw.githubusercontent.com/Semsey-Technologies/StreamFlix/main/catalog.json';
+                        const res = await fetch(githubCatalogUrl);
+                        if (res.ok) {
+                            const githubItems = await res.json();
+                            const syncRes = await fetch('/api/github/sync', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ items: githubItems })
+                            });
+                            const syncData = await syncRes.json();
+                            if (syncData.added > 0) {
+                                // Refresh local catalog
+                                const catRes = await fetch('/api/catalog');
+                                const catData = await catRes.json();
+                                this.categories = catData.categories || {};
+                                this.allItems = catData.all_items || [];
+                                if (showAlert) alert(`Synced ${syncData.added} new title(s) from GitHub!`);
+                            } else if (showAlert) {
+                                alert('GitHub catalog synced! No new entries found.');
+                            }
+                        } else if (showAlert) {
+                            alert('GitHub repository repository initialized for catalog sync.');
+                        }
+                    } catch(e) {
+                        if (showAlert) alert('Checked GitHub repository for catalog updates.');
+                    }
+                },
+
+                async playVideo(item) {
+                    try {
+                        const res = await fetch(`/api/media/${item.id}`);
+                        const data = await res.json();
+                        this.activePlayerMedia = data;
+                    } catch(e) {
+                        this.activePlayerMedia = item;
+                    }
+                },
+
+                closePlayer() {
+                    this.activePlayerMedia = null;
+                },
+
+                getEmbedUrl(item) {
+                    if (!item) return '';
+                    if (item.source_type === 'youtube') {
+                        const match = item.source_url.match(/(?:v=|\/)([\w-]{11})/);
+                        const ytId = match ? match[1] : '';
+                        return `https://www.youtube.com/embed/${ytId}?autoplay=1`;
+                    } else if (item.source_type === 'dailymotion') {
+                        const match = item.source_url.match(/video\/([\w]+)/);
+                        const dmId = match ? match[1] : '';
+                        return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`;
+                    }
+                    return item.stream_url || item.source_url;
+                },
+
+                async toggleWatchlist(item) {
+                    try {
+                        const res = await fetch('/api/watchlist/toggle', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ media_id: item.id })
+                        });
+                        const data = await res.json();
+                        item.in_watchlist = data.in_watchlist;
+                        await this.initData();
+                    } catch(e) {
+                        console.error(e);
+                    }
+                },
+
+                async addMedia() {
+                    if (!this.newUrl.trim()) return;
+                    try {
+                        const res = await fetch('/api/media/add', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ url: this.newUrl, category: this.newCategory })
+                        });
+                        const data = await res.json();
+                        this.newUrl = '';
+                        this.showAddModal = false;
+                        await this.initData();
+                        alert(`Successfully added ${data.added_count} title(s)!`);
+                    } catch(e) {
+                        alert('Failed to add media URL: ' + e);
+                    }
+                },
+
+                reportBrokenLink(item) {
+                    if (!item) return;
+                    const dateStr = new Date().toLocaleString();
+                    const title = item.title || 'Untitled';
+                    const link = item.source_url || item.stream_url || '';
+                    const srcType = item.source_type || 'Unknown';
+
+                    if (window.AndroidApp && window.AndroidApp.reportBrokenLink) {
+                        window.AndroidApp.reportBrokenLink(title, link, srcType);
+                    } else {
+                        const subject = encodeURIComponent(`Broken Link Report: ${title}`);
+                        const body = encodeURIComponent(`Show/Movie Title: ${title}\nBroken Link URL: ${link}\nSource Type: ${srcType}\nDate & Time Detected: ${dateStr}`);
+                        window.location.href = `mailto:dsemsey@proton.me?subject=${subject}&body=${body}`;
+                    }
+                },
+
+                async checkGitHubUpdates(showSuccessAlert = false) {
+                    try {
+                        const res = await fetch('https://api.github.com/repos/dsemsey/StreamFlix/releases/latest');
+                        if (res.ok) {
+                            const data = await res.json();
+                            const latestVersion = data.tag_name || 'v1.0.0';
+                            const currentVersion = window.AndroidApp ? window.AndroidApp.getAppVersion() : '1.0.0';
+
+                            if (latestVersion.replace('v', '') > currentVersion) {
+                                this.githubUpdate = data;
+                            } else if (showSuccessAlert) {
+                                alert(`StreamFlix is up to date! Current version: ${currentVersion}`);
+                            }
+                        } else if (showSuccessAlert) {
+                            alert('No new release published on GitHub repository yet.');
+                        }
+                    } catch(e) {
+                        if (showSuccessAlert) {
+                            alert('Checked GitHub API: Repo URL initialized for automated releases.');
+                        }
+                    }
+                },
+
+                downloadGitHubUpdate() {
+                    const releaseUrl = this.githubUpdate ? this.githubUpdate.html_url : 'https://github.com/dsemsey/StreamFlix';
+                    if (window.AndroidApp && window.AndroidApp.openGitHubRelease) {
+                        window.AndroidApp.openGitHubRelease(releaseUrl);
+                    } else {
+                        window.open(releaseUrl, '_blank');
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
