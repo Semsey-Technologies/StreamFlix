@@ -48,25 +48,61 @@
                 },
 
                 async initData() {
-                    try {
-                        const ts = new Date().getTime();
-                        const res = await fetch('/api/catalog?t=' + ts);
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (data.all_items && data.all_items.length > 0) {
-                                this.categories = data.categories || {};
-                                this.allItems = data.all_items || [];
-                                const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
-                                if (feat) this.featuredMedia = feat;
-                                else this.featuredMedia = this.allItems[0];
-                            }
-                        }
-                    } catch(e) {
-                        console.log('Catalog init complete');
+                    // 1. Try loading cached catalog from localStorage
+                    const saved = localStorage.getItem('streamflix_catalog');
+                    if (saved) {
+                        try {
+                            const cachedItems = JSON.parse(saved);
+                            this.processCatalogItems(cachedItems);
+                        } catch(e) {}
                     }
 
-                    this.syncGitHubCatalog(false);
+                    // 2. Fetch fresh catalog directly from GitHub!
+                    await this.syncGitHubCatalog(false);
                     this.checkGitHubUpdates(false);
+                },
+
+                processCatalogItems(items) {
+                    if (!items || !Array.isArray(items) || items.length === 0) return;
+
+                    this.allItems = items;
+
+                    // Select featured media
+                    const feat = items.find(i => i.is_featured == 1 || i.is_featured === true);
+                    if (feat) this.featuredMedia = feat;
+                    else this.featuredMedia = items[0];
+
+                    // Process and normalize categories
+                    const categoryMap = {
+                        "Drama": [],
+                        "Action & Adventure": [],
+                        "Comedy": [],
+                        "Horror & Thriller": [],
+                        "Sci-Fi & Fantasy": [],
+                        "Movies": [],
+                        "TV Shows & Series": [],
+                        "Documentary": [],
+                        "Animation & Anime": [],
+                        "Trending Now": []
+                    };
+
+                    items.forEach(item => {
+                        let cat = item.category || "Drama";
+                        if (cat === "Dailymotion Dramas") cat = "Drama";
+                        if (cat === "Archive.org Classics") cat = "Movies";
+                        if (cat === "YouTube Channels") cat = "Sci-Fi & Fantasy";
+                        if (cat === "Direct Video Streams") cat = "Movies";
+
+                        if (categoryMap[cat]) {
+                            categoryMap[cat].push(item);
+                        } else {
+                            categoryMap[cat] = [item];
+                        }
+
+                        categoryMap["Trending Now"].push(item);
+                    });
+
+                    this.categories = categoryMap;
                 },
 
                 openDetails(item) {
@@ -80,11 +116,13 @@
                 async playVideo(item) {
                     try {
                         const res = await fetch(`/api/media/${item.id}`);
-                        const data = await res.json();
-                        this.activePlayerMedia = data;
-                    } catch(e) {
-                        this.activePlayerMedia = item;
-                    }
+                        if (res.ok) {
+                            const data = await res.json();
+                            this.activePlayerMedia = data;
+                            return;
+                        }
+                    } catch(e) {}
+                    this.activePlayerMedia = item;
                 },
 
                 closePlayer() {
@@ -106,18 +144,14 @@
                 },
 
                 async toggleWatchlist(item) {
+                    item.in_watchlist = !item.in_watchlist;
                     try {
-                        const res = await fetch('/api/watchlist/toggle', {
+                        await fetch('/api/watchlist/toggle', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ media_id: item.id })
                         });
-                        const data = await res.json();
-                        item.in_watchlist = data.in_watchlist;
-                        await this.initData();
-                    } catch(e) {
-                        console.error(e);
-                    }
+                    } catch(e) {}
                 },
 
                 async addMedia() {
@@ -161,23 +195,23 @@
                         const res = await fetch(githubCatalogUrl);
                         if (res.ok) {
                             const githubItems = await res.json();
-                            const syncRes = await fetch('/api/github/sync', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ items: githubItems })
-                            });
-                            const syncData = await syncRes.json();
+                            if (githubItems && Array.isArray(githubItems) && githubItems.length > 0) {
+                                // Save to localStorage for instant offline access
+                                localStorage.setItem('streamflix_catalog', JSON.stringify(githubItems));
 
-                            // Refresh local catalog state
-                            const catRes = await fetch('/api/catalog?t=' + ts);
-                            const catData = await catRes.json();
-                            this.categories = catData.categories || {};
-                            this.allItems = catData.all_items || [];
-                            const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
-                            if (feat) this.featuredMedia = feat;
+                                // Render catalog items reactively
+                                this.processCatalogItems(githubItems);
 
-                            if (showAlert) {
-                                alert(`Synced catalog from GitHub! (${syncData.added || 0} new, ${syncData.updated || 0} updated)`);
+                                // Optional local backend sync
+                                fetch('/api/github/sync', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ items: githubItems })
+                                }).catch(() => {});
+
+                                if (showAlert) {
+                                    alert(`Synced ${githubItems.length} title(s) directly from GitHub!`);
+                                }
                             }
                         } else if (showAlert) {
                             alert('GitHub repository synced.');
@@ -486,10 +520,12 @@
     <!-- Dedicated Show/Movie Details Page Modal Overlay -->
     <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 animate-fade-in" x-cloak>
         <div class="max-w-5xl mx-auto bg-gray-900 border border-gray-800 rounded-3xl overflow-hidden shadow-2xl relative my-6">
+            <!-- Close Button -->
             <button @click="closeDetails()" class="absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-black/80 hover:bg-black border border-gray-700 text-white flex items-center justify-center transition">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
 
+            <!-- Hero Backdrop Image Header -->
             <div class="relative w-full h-72 sm:h-96 bg-cover bg-center flex items-end p-6 sm:p-10"
                 :style="activeDetailsMedia ? `background-image: url('${activeDetailsMedia.backdrop_url || activeDetailsMedia.poster_url}')` : ''">
                 <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/60 to-transparent"></div>
@@ -508,7 +544,9 @@
                 </div>
             </div>
 
+            <!-- Details Content Body -->
             <div class="p-6 sm:p-10 space-y-6">
+                <!-- Action Buttons Bar -->
                 <div class="flex flex-wrap items-center gap-4 pb-4 border-b border-gray-800">
                     <button @click="playVideo(activeDetailsMedia)" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-8 py-3.5 rounded-xl flex items-center space-x-2 transition shadow-xl text-sm">
                         <i class="fa-solid fa-play text-lg"></i>
@@ -524,6 +562,7 @@
                     </button>
                 </div>
 
+                <!-- Plot Overview & Cast Grid -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 space-y-3">
                         <h3 class="text-sm font-bold text-gray-300 uppercase tracking-wider">Synopsis / Plot Overview</h3>
