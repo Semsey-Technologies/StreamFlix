@@ -9,6 +9,28 @@
 
     <!-- Script Logic Defined BEFORE Alpine.js Load -->
     <script>
+        // System Back Button Navigation Handler for Android
+        window.handleAndroidBack = function() {
+            try {
+                const app = document.querySelector('[x-data]')?._x_dataStack?.[0];
+                if (app) {
+                    if (app.activePlayerMedia) {
+                        app.activePlayerMedia = null;
+                        return "true";
+                    }
+                    if (app.activeDetailsMedia) {
+                        app.activeDetailsMedia = null;
+                        return "true";
+                    }
+                    if (app.showSidebar) {
+                        app.showSidebar = false;
+                        return "true";
+                    }
+                }
+            } catch(e) {}
+            return "false";
+        };
+
         function streamFlix() {
             return {
                 categories: {},
@@ -31,10 +53,7 @@
                 searchQuery: '',
                 activePlayerMedia: null,
                 activeDetailsMedia: null,
-                showAddModal: false,
                 showSidebar: false,
-                newUrl: '',
-                newCategory: 'Drama',
                 githubUpdate: null,
 
                 get filteredItems() {
@@ -114,14 +133,7 @@
                 },
 
                 async playVideo(item) {
-                    try {
-                        const res = await fetch(`/api/media/${item.id}`);
-                        if (res.ok) {
-                            const data = await res.json();
-                            this.activePlayerMedia = data;
-                            return;
-                        }
-                    } catch(e) {}
+                    if (!item) return;
                     this.activePlayerMedia = item;
                 },
 
@@ -131,19 +143,21 @@
 
                 getEmbedUrl(item) {
                     if (!item) return '';
-                    if (item.source_type === 'youtube') {
-                        const match = item.source_url.match(/(?:v=|\/)([\w-]{11})/);
+                    let url = item.source_url || item.stream_url || '';
+                    if (item.source_type === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
+                        const match = url.match(/(?:v=|\/)([\w-]{11})/);
                         const ytId = match ? match[1] : '';
-                        return `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0`;
-                    } else if (item.source_type === 'dailymotion') {
-                        const match = item.source_url.match(/video\/([\w]+)/);
+                        return `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1`;
+                    } else if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
+                        const match = url.match(/video\/([\w]+)/);
                         const dmId = match ? match[1] : '';
                         return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1&ui-start-screen-info=0`;
                     }
-                    return item.stream_url || item.source_url;
+                    return item.stream_url || url;
                 },
 
                 async toggleWatchlist(item) {
+                    if (!item) return;
                     item.in_watchlist = !item.in_watchlist;
                     try {
                         await fetch('/api/watchlist/toggle', {
@@ -152,24 +166,6 @@
                             body: JSON.stringify({ media_id: item.id })
                         });
                     } catch(e) {}
-                },
-
-                async addMedia() {
-                    if (!this.newUrl.trim()) return;
-                    try {
-                        const res = await fetch('/api/media/add', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ url: this.newUrl, category: this.newCategory })
-                        });
-                        const data = await res.json();
-                        this.newUrl = '';
-                        this.showAddModal = false;
-                        await this.initData();
-                        alert(`Successfully added ${data.added_count} title(s)!`);
-                    } catch(e) {
-                        alert('Failed to add media URL: ' + e);
-                    }
                 },
 
                 reportBrokenLink(item) {
@@ -201,13 +197,6 @@
 
                                 // Render catalog items reactively
                                 this.processCatalogItems(githubItems);
-
-                                // Optional local backend sync
-                                fetch('/api/github/sync', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ items: githubItems })
-                                }).catch(() => {});
 
                                 if (showAlert) {
                                     alert(`Synced ${githubItems.length} title(s) directly from GitHub!`);
@@ -335,9 +324,6 @@
             </div>
 
             <div class="space-y-2 pt-4 border-t border-gray-800 pb-6">
-                <button @click="showAddModal = true; showSidebar = false" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl transition flex items-center justify-center space-x-2 text-xs shadow-lg">
-                    <i class="fa-solid fa-plus"></i><span>Add Video URL</span>
-                </button>
                 <button @click="syncGitHubCatalog(true); showSidebar = false" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-200 font-semibold py-2.5 rounded-xl transition flex items-center justify-center space-x-2 text-xs border border-gray-700">
                     <i class="fa-brands fa-github text-purple-400"></i><span>Sync GitHub Catalog</span>
                 </button>
@@ -372,16 +358,12 @@
         <div class="flex items-center space-x-3">
             <div class="relative">
                 <input type="text" x-model="searchQuery" placeholder="Titles, channels..."
-                    class="bg-black/70 border border-gray-700 text-xs sm:text-sm text-white rounded-full py-2 pl-9 pr-4 focus:outline-none focus:border-red-600 w-32 sm:w-52 transition">
+                    class="bg-black/70 border border-gray-700 text-xs sm:text-sm text-white rounded-full py-2 pl-9 pr-4 focus:outline-none focus:border-red-600 w-36 sm:w-56 transition">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-gray-400 text-xs"></i>
             </div>
-            <button @click="showAddModal = true" class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center space-x-1.5 transition shadow-lg">
-                <i class="fa-solid fa-plus"></i>
-                <span class="hidden sm:inline">Add URL</span>
-            </button>
             <button @click="syncGitHubCatalog(true)" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 text-xs font-semibold px-3 py-2 rounded-lg flex items-center space-x-1.5 transition" title="Sync Catalog from GitHub">
                 <i class="fa-brands fa-github text-purple-400"></i>
-                <span class="hidden sm:inline">Sync GitHub</span>
+                <span class="hidden sm:inline">Sync Catalog</span>
             </button>
         </div>
     </nav>
@@ -428,9 +410,6 @@
                         <div class="poster-card cursor-pointer group bg-gray-900/80 rounded-xl overflow-hidden border border-gray-800" @click="openDetails(item)">
                             <div class="relative aspect-[2/3] bg-gray-950 overflow-hidden">
                                 <img :src="item.poster_url" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="Poster">
-                                <div class="absolute top-2 right-2 px-2 py-0.5 bg-black/80 text-[10px] font-bold text-white rounded backdrop-blur">
-                                    <span x-text="item.source_type.toUpperCase()"></span>
-                                </div>
                                 <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
                                     <div class="w-12 h-12 rounded-full bg-red-600 flex items-center justify-center text-white text-lg shadow-lg">
                                         <i class="fa-solid fa-info ml-0.5"></i>
@@ -474,11 +453,6 @@
                                         <div class="relative aspect-[2/3] bg-gray-950 overflow-hidden">
                                             <img :src="item.poster_url" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" loading="lazy" alt="Poster">
 
-                                            <!-- Source Tag Badge -->
-                                            <div class="absolute top-2 right-2 px-2 py-0.5 bg-black/80 border border-gray-700 text-[10px] font-bold text-gray-200 rounded backdrop-blur">
-                                                <span x-text="item.source_type === 'dailymotion' ? 'Dailymotion' : (item.source_type === 'youtube' ? 'YouTube' : (item.source_type === 'archive_org' ? 'Archive' : 'Direct'))"></span>
-                                            </div>
-
                                             <!-- Duration Badge -->
                                             <div class="absolute bottom-2 left-2 px-1.5 py-0.5 bg-black/80 text-[9px] font-semibold text-gray-300 rounded">
                                                 <span x-text="item.duration || 'HD'"></span>
@@ -519,12 +493,10 @@
     <!-- Dedicated Show/Movie Details Page Modal Overlay -->
     <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 pt-14 sm:pt-16 animate-fade-in" x-cloak>
         <div class="max-w-5xl mx-auto bg-gray-900 border border-gray-800 rounded-3xl overflow-hidden shadow-2xl relative my-6">
-            <!-- Close Button -->
             <button @click="closeDetails()" class="absolute top-6 right-6 z-30 w-10 h-10 rounded-full bg-black/80 hover:bg-black border border-gray-700 text-white flex items-center justify-center transition">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
 
-            <!-- Hero Backdrop Image Header -->
             <div class="relative w-full h-72 sm:h-96 bg-cover bg-center flex items-end p-6 sm:p-10"
                 :style="activeDetailsMedia ? `background-image: url('${activeDetailsMedia.backdrop_url || activeDetailsMedia.poster_url}')` : ''">
                 <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/60 to-transparent"></div>
@@ -543,9 +515,7 @@
                 </div>
             </div>
 
-            <!-- Details Content Body -->
             <div class="p-6 sm:p-10 space-y-6">
-                <!-- Action Buttons Bar -->
                 <div class="flex flex-wrap items-center gap-4 pb-4 border-b border-gray-800">
                     <button @click="playVideo(activeDetailsMedia)" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-8 py-3.5 rounded-xl flex items-center space-x-2 transition shadow-xl text-sm">
                         <i class="fa-solid fa-play text-lg"></i>
@@ -561,7 +531,6 @@
                     </button>
                 </div>
 
-                <!-- Plot Overview & Cast Grid -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 space-y-3">
                         <h3 class="text-sm font-bold text-gray-300 uppercase tracking-wider">Synopsis / Plot Overview</h3>
@@ -577,10 +546,6 @@
                             <span class="text-xs font-semibold text-gray-500 block mb-1">Uploader / Studio:</span>
                             <p class="text-xs text-gray-300" x-text="activeDetailsMedia ? activeDetailsMedia.uploader : ''"></p>
                         </div>
-                        <div>
-                            <span class="text-xs font-semibold text-gray-500 block mb-1">Source:</span>
-                            <span class="text-xs text-red-400 uppercase font-bold" x-text="activeDetailsMedia ? activeDetailsMedia.source_type : ''"></span>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -594,7 +559,6 @@
                 <div class="flex items-center space-x-3">
                     <div class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></div>
                     <h2 class="text-sm sm:text-lg font-bold text-white truncate max-w-xl" x-text="activePlayerMedia.title"></h2>
-                    <span class="text-xs px-2 py-0.5 bg-gray-800 text-gray-300 rounded uppercase" x-text="activePlayerMedia.source_type"></span>
                 </div>
                 <div class="flex items-center space-x-3">
                     <button @click="reportBrokenLink(activePlayerMedia)" class="bg-red-950/80 border border-red-800 text-red-300 text-xs px-3 py-1.5 rounded-lg flex items-center space-x-1.5 hover:bg-red-900 transition">
@@ -609,7 +573,7 @@
 
             <div class="w-full max-w-5xl my-auto aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative">
                 <template x-if="activePlayerMedia.source_type === 'direct_link' || activePlayerMedia.source_type === 'archive_org'">
-                    <video :src="activePlayerMedia.resolved_stream_url || activePlayerMedia.stream_url" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+                    <video :src="activePlayerMedia.stream_url || activePlayerMedia.source_url" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
                 </template>
 
                 <template x-if="activePlayerMedia.source_type === 'youtube' || activePlayerMedia.source_type === 'dailymotion'">
@@ -629,47 +593,6 @@
             </div>
         </div>
     </template>
-
-    <!-- Add Media URL Modal -->
-    <div x-show="showAddModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" x-cloak>
-        <div class="bg-gray-900 border border-gray-800 w-full max-w-md rounded-2xl p-6 space-y-5 shadow-2xl">
-            <div class="flex items-center justify-between border-b border-gray-800 pb-3">
-                <h3 class="text-lg font-bold text-white flex items-center space-x-2">
-                    <i class="fa-solid fa-circle-plus text-red-600"></i>
-                    <span>Add New Video or Channel URL</span>
-                </h3>
-                <button @click="showAddModal = false" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-400 mb-1">Video / Channel / Playlist URL:</label>
-                <input type="url" x-model="newUrl" placeholder="https://www.dailymotion.com/user/... or YouTube link"
-                    class="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-red-600">
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-400 mb-1">Target Category Row:</label>
-                <select x-model="newCategory" class="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-red-600">
-                    <option value="Drama">Drama</option>
-                    <option value="Action & Adventure">Action & Adventure</option>
-                    <option value="Comedy">Comedy</option>
-                    <option value="Horror & Thriller">Horror & Thriller</option>
-                    <option value="Sci-Fi & Fantasy">Sci-Fi & Fantasy</option>
-                    <option value="Movies">Movies</option>
-                    <option value="TV Shows & Series">TV Shows & Series</option>
-                    <option value="Documentary">Documentary</option>
-                    <option value="Animation & Anime">Animation & Anime</option>
-                    <option value="Trending Now">Trending Now</option>
-                </select>
-            </div>
-            <div class="flex items-center space-x-3 pt-2">
-                <button @click="addMedia()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl transition shadow-lg">
-                    <span>Extract & Save</span>
-                </button>
-                <button @click="showAddModal = false" class="px-5 bg-gray-800 hover:bg-gray-700 text-gray-300 font-semibold py-3 rounded-xl transition">
-                    Cancel
-                </button>
-            </div>
-        </div>
-    </div>
 
 </body>
 </html>

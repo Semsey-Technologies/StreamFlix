@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.text.format.Formatter
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -49,7 +50,11 @@ class MainActivity : AppCompatActivity() {
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
             clearCache(true)
 
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    return false // Keep all internal video embeds inside WebView
+                }
+            }
             webChromeClient = WebChromeClient()
 
             // Add JavaScript Interface for Email Reporting & GitHub Updates
@@ -78,10 +83,16 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            super.onBackPressed()
+        // Evaluate JavaScript back handler to close modals or go back in page history
+        webView.evaluateJavascript("window.handleAndroidBack ? window.handleAndroidBack() : 'false'") { result ->
+            val handled = result?.trim()?.replace("\"", "") == "true"
+            if (!handled) {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    super.onBackPressed()
+                }
+            }
         }
     }
 
