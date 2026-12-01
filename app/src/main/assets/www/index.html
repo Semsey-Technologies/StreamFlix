@@ -32,6 +32,7 @@
                 activePlayerMedia: null,
                 activeDetailsMedia: null,
                 showAddModal: false,
+                showSidebar: false,
                 newUrl: '',
                 newCategory: 'Drama',
                 githubUpdate: null,
@@ -252,30 +253,76 @@
 </head>
 <body x-data="streamFlix()" x-init="initData()">
 
-    <!-- Top Update Banner (If GitHub Update Found) -->
-    <template x-if="githubUpdate">
-        <div class="bg-gradient-to-r from-red-700 via-purple-700 to-indigo-700 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between shadow-lg relative z-50">
-            <div class="flex items-center space-x-2">
-                <i class="fa-brands fa-github text-base"></i>
-                <span>New StreamFlix Update Available on GitHub (<span x-text="githubUpdate.tag_name"></span>)!</span>
+    <!-- Expand/Collapse Navigation Drawer Sidebar -->
+    <div x-show="showSidebar" class="fixed inset-0 z-50 flex" x-cloak>
+        <div @click="showSidebar = false" class="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"></div>
+
+        <div class="relative bg-gray-900 border-r border-gray-800 w-72 h-full p-6 flex flex-col justify-between shadow-2xl z-10 transform transition-transform duration-300">
+            <div class="space-y-6">
+                <div class="flex items-center justify-between border-b border-gray-800 pb-4">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-play text-red-600 text-xl"></i>
+                        <span class="text-xl font-extrabold tracking-wider text-red-600 uppercase">STREAMFLIX</span>
+                    </div>
+                    <button @click="showSidebar = false" class="text-gray-400 hover:text-white p-1">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <div class="space-y-1 text-sm font-medium">
+                    <button @click="activeCategory = 'All'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'All'}">
+                        <i class="fa-solid fa-house text-red-500 w-5"></i><span>Home (All)</span>
+                    </button>
+                    <button @click="activeCategory = 'Drama'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Drama'}">
+                        <i class="fa-solid fa-masks-theater text-amber-400 w-5"></i><span>Drama</span>
+                    </button>
+                    <button @click="activeCategory = 'Action & Adventure'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Action & Adventure'}">
+                        <i class="fa-solid fa-burst text-orange-400 w-5"></i><span>Action & Adventure</span>
+                    </button>
+                    <button @click="activeCategory = 'Comedy'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Comedy'}">
+                        <i class="fa-solid fa-face-laugh-beam text-yellow-400 w-5"></i><span>Comedy</span>
+                    </button>
+                    <button @click="activeCategory = 'Horror & Thriller'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Horror & Thriller'}">
+                        <i class="fa-solid fa-ghost text-purple-400 w-5"></i><span>Horror & Thriller</span>
+                    </button>
+                    <button @click="activeCategory = 'Sci-Fi & Fantasy'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Sci-Fi & Fantasy'}">
+                        <i class="fa-solid fa-wand-magic-sparkles text-indigo-400 w-5"></i><span>Sci-Fi & Fantasy</span>
+                    </button>
+                    <button @click="activeCategory = 'Movies'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Movies'}">
+                        <i class="fa-solid fa-film text-blue-400 w-5"></i><span>Movies</span>
+                    </button>
+                    <button @click="activeCategory = 'TV Shows & Series'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'TV Shows & Series'}">
+                        <i class="fa-solid fa-tv text-emerald-400 w-5"></i><span>TV Shows & Series</span>
+                    </button>
+                    <button @click="activeCategory = 'Watchlist'; showSidebar = false" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-800 transition flex items-center space-x-3" :class="{'bg-red-600/20 text-red-400 font-bold': activeCategory === 'Watchlist'}">
+                        <i class="fa-solid fa-bookmark text-pink-400 w-5"></i><span>My List / Watchlist</span>
+                    </button>
+                </div>
             </div>
-            <div class="flex items-center space-x-3">
-                <button @click="downloadGitHubUpdate()" class="bg-white text-black font-bold px-3 py-1 rounded hover:bg-gray-200 transition">
-                    Download & Update
+
+            <div class="space-y-2 pt-4 border-t border-gray-800">
+                <button @click="showAddModal = true; showSidebar = false" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl transition flex items-center justify-center space-x-2 text-xs shadow-lg">
+                    <i class="fa-solid fa-plus"></i><span>Add Video URL</span>
                 </button>
-                <button @click="githubUpdate = null" class="text-gray-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+                <button @click="syncGitHubCatalog(true); showSidebar = false" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-200 font-semibold py-2.5 rounded-xl transition flex items-center justify-center space-x-2 text-xs border border-gray-700">
+                    <i class="fa-brands fa-github text-purple-400"></i><span>Sync GitHub Catalog</span>
+                </button>
             </div>
         </div>
-    </template>
+    </div>
 
     <!-- Navigation Header -->
     <nav class="fixed top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/80 to-transparent px-4 sm:px-8 pt-10 sm:pt-12 pb-4 flex items-center justify-between transition-all duration-300">
-        <div class="flex items-center space-x-8">
+        <div class="flex items-center space-x-4 sm:space-x-8">
+            <!-- Expand Navigation Sidebar Button -->
+            <button @click="showSidebar = true" class="text-gray-300 hover:text-white text-xl p-1 focus:outline-none" title="Expand Menu">
+                <i class="fa-solid fa-bars"></i>
+            </button>
             <div class="flex items-center space-x-2 cursor-pointer" @click="activeCategory = 'All'">
                 <i class="fa-solid fa-play text-red-600 text-2xl"></i>
                 <span class="text-2xl font-extrabold tracking-wider text-red-600 uppercase">STREAMFLIX</span>
             </div>
-            <div class="hidden md:flex items-center space-x-5 text-xs sm:text-sm text-gray-300 font-medium">
+            <div class="hidden lg:flex items-center space-x-5 text-xs sm:text-sm text-gray-300 font-medium">
                 <button @click="activeCategory = 'All'" :class="{'text-white font-bold': activeCategory === 'All'}" class="hover:text-gray-100 transition">Home</button>
                 <button @click="activeCategory = 'Drama'" :class="{'text-white font-bold': activeCategory === 'Drama'}" class="hover:text-gray-100 transition">Drama</button>
                 <button @click="activeCategory = 'Action & Adventure'" :class="{'text-white font-bold': activeCategory === 'Action & Adventure'}" class="hover:text-gray-100 transition">Action</button>
@@ -439,12 +486,10 @@
     <!-- Dedicated Show/Movie Details Page Modal Overlay -->
     <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 animate-fade-in" x-cloak>
         <div class="max-w-5xl mx-auto bg-gray-900 border border-gray-800 rounded-3xl overflow-hidden shadow-2xl relative my-6">
-            <!-- Close Button -->
             <button @click="closeDetails()" class="absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-black/80 hover:bg-black border border-gray-700 text-white flex items-center justify-center transition">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
 
-            <!-- Hero Backdrop Image Header -->
             <div class="relative w-full h-72 sm:h-96 bg-cover bg-center flex items-end p-6 sm:p-10"
                 :style="activeDetailsMedia ? `background-image: url('${activeDetailsMedia.backdrop_url || activeDetailsMedia.poster_url}')` : ''">
                 <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/60 to-transparent"></div>
@@ -463,9 +508,7 @@
                 </div>
             </div>
 
-            <!-- Details Content Body -->
             <div class="p-6 sm:p-10 space-y-6">
-                <!-- Action Buttons Bar -->
                 <div class="flex flex-wrap items-center gap-4 pb-4 border-b border-gray-800">
                     <button @click="playVideo(activeDetailsMedia)" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-8 py-3.5 rounded-xl flex items-center space-x-2 transition shadow-xl text-sm">
                         <i class="fa-solid fa-play text-lg"></i>
@@ -481,7 +524,6 @@
                     </button>
                 </div>
 
-                <!-- Plot Overview & Cast Grid -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 space-y-3">
                         <h3 class="text-sm font-bold text-gray-300 uppercase tracking-wider">Synopsis / Plot Overview</h3>
