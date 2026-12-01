@@ -35,32 +35,14 @@
             return {
                 categories: {},
                 allItems: [],
-                featuredMedia: {
-                    id: 1,
-                    title: "✨ La venganza del dios del surf (Episodios Completos)",
-                    description: "¿Esposo Inútil? ¡Espera a Ver Quién Lo Valora de Verdad! Un drama electrizante de venganza, pasión y revelaciones.",
-                    category: "Drama",
-                    source_type: "dailymotion",
-                    source_url: "https://www.dailymotion.com/video/xc183nm",
-                    stream_url: "https://www.dailymotion.com/video/xc183nm",
-                    poster_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=800&q=80",
-                    backdrop_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=1200&q=80",
-                    duration: "1h 42m",
-                    uploader: "Guilty-Sheets-Hub",
-                    is_featured: 1
-                },
+                featuredMedia: null,
                 activeCategory: 'All',
                 searchQuery: '',
                 activePlayerMedia: null,
                 activeDetailsMedia: null,
-                showAddModal: false,
                 showSidebar: false,
-                newUrl: '',
-                newCategory: 'Drama',
-                githubUpdate: null,
 
-                // Streaming Fallback Cascade & Aspect Ratio State
-                activeTier: 1,
+                // Player State
                 playerStreamUrl: '',
                 playerEmbedUrl: '',
                 isVertical: false,
@@ -76,18 +58,23 @@
                 },
 
                 async initData() {
-                    // 1. Try loading cached catalog from localStorage
-                    const saved = localStorage.getItem('streamflix_catalog');
-                    if (saved) {
-                        try {
-                            const cachedItems = JSON.parse(saved);
-                            this.processCatalogItems(cachedItems);
-                        } catch(e) {}
+                    // Fetch local asset catalog.json directly
+                    try {
+                        const ts = new Date().getTime();
+                        const res = await fetch('/catalog.json?t=' + ts);
+                        if (res.ok) {
+                            const items = await res.json();
+                            if (items && Array.isArray(items) && items.length > 0) {
+                                localStorage.setItem('streamflix_catalog', JSON.stringify(items));
+                                this.processCatalogItems(items);
+                            }
+                        }
+                    } catch(e) {
+                        console.log('Local catalog load exception:', e);
                     }
 
-                    // 2. Fetch fresh catalog directly from GitHub!
+                    // Fallback to GitHub catalog sync
                     await this.syncGitHubCatalog(false);
-                    this.checkGitHubUpdates(false);
                 },
 
                 processCatalogItems(items) {
@@ -144,48 +131,29 @@
                 async playVideo(item) {
                     if (!item) return;
                     this.activePlayerMedia = item;
-                    this.activeTier = 1;
                     this.playerStreamUrl = '';
                     this.playerEmbedUrl = '';
                     this.isVertical = false;
 
                     const url = item.source_url || item.stream_url || '';
 
-                    // 1. Check local server stream resolver for Tier 1 direct extraction
+                    // 1. Try resolving stream via local backend if available
                     try {
                         const res = await fetch(`/api/stream/resolve?url=${encodeURIComponent(url)}`);
                         if (res.ok) {
                             const data = await res.json();
                             if (data.tier1_direct_stream && data.tier1_direct_stream.startsWith('http')) {
-                                this.activeTier = 1;
                                 this.playerStreamUrl = data.tier1_direct_stream;
                                 return;
                             }
-                            if (data.source_type === 'youtube') {
-                                if (data.tier2_invidious) {
-                                    this.activeTier = 2;
-                                    this.playerEmbedUrl = data.tier2_invidious;
-                                } else if (data.tier3_piped) {
-                                    this.activeTier = 3;
-                                    this.playerEmbedUrl = data.tier3_piped;
-                                } else {
-                                    this.activeTier = 4;
-                                    this.playerEmbedUrl = data.tier4_yt_embed;
-                                }
-                                return;
-                            } else if (data.source_type === 'dailymotion') {
-                                this.playerEmbedUrl = data.dailymotion_embed;
-                                this.activeTier = 2;
-                                return;
-                            } else if (data.source_type === 'archive_org') {
-                                this.playerEmbedUrl = data.archive_embed;
-                                this.activeTier = 2;
+                            if (data.source_type === 'youtube' && data.tier4_yt_embed) {
+                                this.playerEmbedUrl = data.tier4_yt_embed;
                                 return;
                             }
                         }
                     } catch(e) {}
 
-                    // 2. Client-side fallback setup
+                    // 2. Client-side fallback setup (No Cloudflare Loops)
                     this.setupClientFallback(item);
                 },
 
@@ -194,45 +162,49 @@
                     if (item.source_type === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
                         const match = url.match(/(?:v=|\/)([\w-]{11})/);
                         const ytId = match ? match[1] : '';
-                        this.activeTier = 2;
-                        this.playerEmbedUrl = `https://yewtu.be/embed/${ytId}?autoplay=1`;
+                        this.playerEmbedUrl = `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1`;
                     } else if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
                         const match = url.match(/video\/([\w]+)/);
                         const dmId = match ? match[1] : '';
-                        this.activeTier = 2;
-                        this.playerEmbedUrl = `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`;
+                        this.playerEmbedUrl = `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1&ui-start-screen-info=0`;
                     } else if (item.source_type === 'archive_org' || url.includes('archive.org')) {
                         const match = url.match(/details\/([^\/\?#]+)/);
                         const arcId = match ? match[1] : '';
-                        this.activeTier = 2;
                         this.playerEmbedUrl = arcId ? `https://archive.org/embed/${arcId}?autoplay=1` : url;
                     } else {
-                        this.activeTier = 1;
                         this.playerStreamUrl = item.stream_url || url;
                     }
                 },
 
-                handlePlaybackError() {
-                    const url = this.activePlayerMedia ? (this.activePlayerMedia.source_url || '') : '';
-                    const match = url.match(/(?:v=|\/)([\w-]{11})/);
-                    const ytId = match ? match[1] : '';
+                getEmbedUrl(item) {
+                    if (!item) return '';
+                    let url = item.source_url || item.stream_url || '';
 
-                    if (this.activeTier === 1 && ytId) {
-                        this.activeTier = 2;
-                        this.playerEmbedUrl = `https://yewtu.be/embed/${ytId}?autoplay=1`;
-                    } else if (this.activeTier === 2 && ytId) {
-                        this.activeTier = 3;
-                        this.playerEmbedUrl = `https://piped.video/embed/${ytId}?autoplay=1`;
-                    } else if (this.activeTier === 3 && ytId) {
-                        this.activeTier = 4;
-                        this.playerEmbedUrl = `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1`;
+                    if (item.source_type === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
+                        const match = url.match(/(?:v=|\/)([\w-]{11})/);
+                        const ytId = match ? match[1] : '';
+                        return ytId ? `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1` : url;
                     }
+
+                    if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
+                        const match = url.match(/video\/([\w]+)/);
+                        const dmId = match ? match[1] : '';
+                        return dmId ? `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1` : url;
+                    }
+
+                    if (item.source_type === 'archive_org' || url.includes('archive.org')) {
+                        const match = url.match(/details\/([^\/\?#]+)/);
+                        const arcId = match ? match[1] : '';
+                        if (arcId) return `https://archive.org/embed/${arcId}?autoplay=1`;
+                        return url.replace('/download/', '/embed/');
+                    }
+
+                    return item.stream_url || url;
                 },
 
                 onVideoMetadataLoaded(event) {
                     const video = event.target;
                     if (video && video.videoWidth && video.videoHeight) {
-                        // Auto-detect vertical/portrait aspect ratio (height > width)
                         this.isVertical = video.videoHeight > video.videoWidth;
                     }
                 },
@@ -244,13 +216,6 @@
                 async toggleWatchlist(item) {
                     if (!item) return;
                     item.in_watchlist = !item.in_watchlist;
-                    try {
-                        await fetch('/api/watchlist/toggle', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ media_id: item.id })
-                        });
-                    } catch(e) {}
                 },
 
                 reportBrokenLink(item) {
@@ -277,54 +242,14 @@
                         if (res.ok) {
                             const githubItems = await res.json();
                             if (githubItems && Array.isArray(githubItems) && githubItems.length > 0) {
-                                // Save to localStorage for instant offline access
                                 localStorage.setItem('streamflix_catalog', JSON.stringify(githubItems));
-
-                                // Render catalog items reactively
                                 this.processCatalogItems(githubItems);
-
                                 if (showAlert) {
                                     alert(`Synced ${githubItems.length} title(s) directly from GitHub!`);
                                 }
                             }
-                        } else if (showAlert) {
-                            alert('GitHub repository synced.');
                         }
-                    } catch(e) {
-                        if (showAlert) alert('Checked GitHub repository for catalog updates.');
-                    }
-                },
-
-                async checkGitHubUpdates(showSuccessAlert = false) {
-                    try {
-                        const res = await fetch('https://api.github.com/repos/Semsey-Technologies/StreamFlix/releases/latest');
-                        if (res.ok) {
-                            const data = await res.json();
-                            const latestVersion = data.tag_name || 'v1.0.0';
-                            const currentVersion = window.AndroidApp ? window.AndroidApp.getAppVersion() : '1.0.0';
-
-                            if (latestVersion.replace('v', '') > currentVersion) {
-                                this.githubUpdate = data;
-                            } else if (showSuccessAlert) {
-                                alert(`StreamFlix is up to date! Current version: ${currentVersion}`);
-                            }
-                        } else if (showSuccessAlert) {
-                            alert('No new release published on GitHub repository yet.');
-                        }
-                    } catch(e) {
-                        if (showSuccessAlert) {
-                            alert('Checked GitHub API: Repo URL initialized for automated releases.');
-                        }
-                    }
-                },
-
-                downloadGitHubUpdate() {
-                    const releaseUrl = this.githubUpdate ? this.githubUpdate.html_url : 'https://github.com/Semsey-Technologies/StreamFlix';
-                    if (window.AndroidApp && window.AndroidApp.openGitHubRelease) {
-                        window.AndroidApp.openGitHubRelease(releaseUrl);
-                    } else {
-                        window.open(releaseUrl, '_blank');
-                    }
+                    } catch(e) {}
                 }
             }
         }
@@ -582,6 +507,7 @@
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
 
+            <!-- Hero Backdrop Image Header -->
             <div class="relative w-full h-72 sm:h-96 bg-cover bg-center flex items-end p-6 sm:p-10"
                 :style="activeDetailsMedia ? `background-image: url('${activeDetailsMedia.backdrop_url || activeDetailsMedia.poster_url}')` : ''">
                 <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/60 to-transparent"></div>
@@ -600,7 +526,9 @@
                 </div>
             </div>
 
+            <!-- Details Body Content -->
             <div class="p-6 sm:p-10 space-y-6">
+                <!-- Action Buttons Bar -->
                 <div class="flex flex-wrap items-center gap-4 pb-4 border-b border-gray-800">
                     <button @click="playVideo(activeDetailsMedia)" class="bg-red-600 hover:bg-red-500 text-white font-extrabold px-8 py-3.5 rounded-xl flex items-center space-x-2 transition shadow-xl text-sm">
                         <i class="fa-solid fa-play text-lg"></i>
@@ -616,6 +544,7 @@
                     </button>
                 </div>
 
+                <!-- Plot Overview & Cast Grid -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div class="lg:col-span-2 space-y-3">
                         <h3 class="text-sm font-bold text-gray-300 uppercase tracking-wider">Synopsis / Plot Overview</h3>
@@ -633,11 +562,31 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Plex-Style Cast & Characters Headshots Carousel -->
+                <div x-show="activeDetailsMedia && activeDetailsMedia.actors_list && activeDetailsMedia.actors_list.length > 0" class="space-y-4 pt-6 border-t border-gray-800">
+                    <h3 class="text-sm font-bold text-gray-300 uppercase tracking-wider flex items-center space-x-2">
+                        <i class="fa-solid fa-users text-red-600"></i>
+                        <span>Cast & Characters</span>
+                    </h3>
+                    <div class="flex space-x-5 overflow-x-auto row-scroll py-2">
+                        <template x-for="actor in activeDetailsMedia.actors_list" :key="actor.name">
+                            <div class="flex-none w-28 text-center group">
+                                <div class="w-20 h-20 mx-auto rounded-full overflow-hidden border-2 border-gray-700 group-hover:border-red-600 transition shadow-xl bg-gray-950 mb-2">
+                                    <img :src="actor.photo || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&q=80'" class="w-full h-full object-cover group-hover:scale-110 transition duration-300" alt="Actor Headshot">
+                                </div>
+                                <h4 class="text-xs font-bold text-white truncate group-hover:text-red-400 transition" x-text="actor.name"></h4>
+                                <p class="text-[10px] text-gray-400 truncate mt-0.5" x-text="actor.role ? `as ${actor.role}` : ''"></p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
 
-    <!-- Video Player Modal Overlay with Multi-Tier Cascade & Aspect Ratio Auto-Resizing -->
+    <!-- Video Player Modal Overlay with Clean Embeds & Aspect Ratio Auto-Resizing -->
     <template x-if="activePlayerMedia">
         <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-4 sm:p-8 pt-16 sm:pt-20 pb-20 animate-fade-in">
             <!-- Top Controls Header -->
@@ -645,7 +594,6 @@
                 <div class="flex items-center space-x-3">
                     <div class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></div>
                     <h2 class="text-sm sm:text-lg font-bold text-white truncate max-w-xl" x-text="activePlayerMedia.title"></h2>
-                    <span class="text-[10px] px-2 py-0.5 bg-gray-800 text-gray-400 rounded uppercase font-semibold" x-text="`TIER ${activeTier}`"></span>
                 </div>
                 <div class="flex items-center space-x-3">
                     <button @click="reportBrokenLink(activePlayerMedia)" class="bg-red-950/80 border border-red-800 text-red-300 text-xs px-3 py-1.5 rounded-lg flex items-center space-x-1.5 hover:bg-red-900 transition">
@@ -662,18 +610,16 @@
             <div class="w-full my-auto bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative transition-all duration-300"
                 :class="isVertical ? 'max-w-md aspect-[9/16] h-[75vh]' : 'max-w-5xl aspect-video'">
 
-                <!-- Tier 1: Direct Stream Video Extractor -->
-                <template x-if="activeTier === 1 && playerStreamUrl">
+                <!-- Direct Stream Video Player -->
+                <template x-if="playerStreamUrl">
                     <video :src="playerStreamUrl" controls autoplay playsinline
                         @loadedmetadata="onVideoMetadataLoaded($event)"
-                        @error="handlePlaybackError()"
                         class="w-full h-full object-contain bg-black rounded-xl"></video>
                 </template>
 
-                <!-- Tier 2 / 3 / 4: Embed Player Fallbacks (Invidious / Piped / YT) -->
-                <template x-if="activeTier > 1 || !playerStreamUrl">
+                <!-- Clean iFrame Player (YouTube No-Cookie / Dailymotion / Archive.org) -->
+                <template x-if="!playerStreamUrl">
                     <iframe :src="playerEmbedUrl || getEmbedUrl(activePlayerMedia)"
-                        @error="handlePlaybackError()"
                         class="w-full h-full border-0"
                         allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                         allowfullscreen></iframe>
