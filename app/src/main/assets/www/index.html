@@ -68,12 +68,15 @@
                 <i class="fa-solid fa-play text-red-600 text-2xl"></i>
                 <span class="text-2xl font-extrabold tracking-wider text-red-600 uppercase">STREAMFLIX</span>
             </div>
-            <div class="hidden md:flex items-center space-x-6 text-sm text-gray-300 font-medium">
+            <div class="hidden md:flex items-center space-x-5 text-xs sm:text-sm text-gray-300 font-medium">
                 <button @click="activeCategory = 'All'" :class="{'text-white font-bold': activeCategory === 'All'}" class="hover:text-gray-100 transition">Home</button>
-                <button @click="activeCategory = 'Dailymotion Dramas'" :class="{'text-white font-bold': activeCategory === 'Dailymotion Dramas'}" class="hover:text-gray-100 transition">Dramas</button>
-                <button @click="activeCategory = 'YouTube Channels'" :class="{'text-white font-bold': activeCategory === 'YouTube Channels'}" class="hover:text-gray-100 transition">YouTube</button>
-                <button @click="activeCategory = 'Archive.org Classics'" :class="{'text-white font-bold': activeCategory === 'Archive.org Classics'}" class="hover:text-gray-100 transition">Classics</button>
-                <button @click="activeCategory = 'Direct Video Streams'" :class="{'text-white font-bold': activeCategory === 'Direct Video Streams'}" class="hover:text-gray-100 transition">Direct Streams</button>
+                <button @click="activeCategory = 'Drama'" :class="{'text-white font-bold': activeCategory === 'Drama'}" class="hover:text-gray-100 transition">Drama</button>
+                <button @click="activeCategory = 'Action & Adventure'" :class="{'text-white font-bold': activeCategory === 'Action & Adventure'}" class="hover:text-gray-100 transition">Action</button>
+                <button @click="activeCategory = 'Comedy'" :class="{'text-white font-bold': activeCategory === 'Comedy'}" class="hover:text-gray-100 transition">Comedy</button>
+                <button @click="activeCategory = 'Horror & Thriller'" :class="{'text-white font-bold': activeCategory === 'Horror & Thriller'}" class="hover:text-gray-100 transition">Horror</button>
+                <button @click="activeCategory = 'Sci-Fi & Fantasy'" :class="{'text-white font-bold': activeCategory === 'Sci-Fi & Fantasy'}" class="hover:text-gray-100 transition">Sci-Fi</button>
+                <button @click="activeCategory = 'Movies'" :class="{'text-white font-bold': activeCategory === 'Movies'}" class="hover:text-gray-100 transition">Movies</button>
+                <button @click="activeCategory = 'TV Shows & Series'" :class="{'text-white font-bold': activeCategory === 'TV Shows & Series'}" class="hover:text-gray-100 transition">TV Shows</button>
                 <button @click="activeCategory = 'Watchlist'" :class="{'text-white font-bold': activeCategory === 'Watchlist'}" class="hover:text-gray-100 transition">My List</button>
             </div>
         </div>
@@ -301,11 +304,16 @@
             <div>
                 <label class="block text-xs font-semibold text-gray-400 mb-1">Target Category Row:</label>
                 <select x-model="newCategory" class="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-red-600">
+                    <option value="Drama">Drama</option>
+                    <option value="Action & Adventure">Action & Adventure</option>
+                    <option value="Comedy">Comedy</option>
+                    <option value="Horror & Thriller">Horror & Thriller</option>
+                    <option value="Sci-Fi & Fantasy">Sci-Fi & Fantasy</option>
+                    <option value="Movies">Movies</option>
+                    <option value="TV Shows & Series">TV Shows & Series</option>
+                    <option value="Documentary">Documentary</option>
+                    <option value="Animation & Anime">Animation & Anime</option>
                     <option value="Trending Now">Trending Now</option>
-                    <option value="Dailymotion Dramas">Dailymotion Dramas</option>
-                    <option value="YouTube Channels">YouTube Channels</option>
-                    <option value="Archive.org Classics">Archive.org Classics</option>
-                    <option value="Direct Video Streams">Direct Video Streams</option>
                 </select>
             </div>
             <div class="flex items-center space-x-3 pt-2">
