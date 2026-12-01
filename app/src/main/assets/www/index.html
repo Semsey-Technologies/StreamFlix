@@ -53,7 +53,10 @@
                 searchQuery: '',
                 activePlayerMedia: null,
                 activeDetailsMedia: null,
+                showAddModal: false,
                 showSidebar: false,
+                newUrl: '',
+                newCategory: 'Drama',
                 githubUpdate: null,
 
                 get filteredItems() {
@@ -144,15 +147,29 @@
                 getEmbedUrl(item) {
                     if (!item) return '';
                     let url = item.source_url || item.stream_url || '';
+
+                    // 1. YouTube Embed (After Hours TV solution)
                     if (item.source_type === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
                         const match = url.match(/(?:v=|\/)([\w-]{11})/);
                         const ytId = match ? match[1] : '';
-                        return `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1`;
-                    } else if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
+                        return ytId ? `https://www.youtube.com/embed/${ytId}?autoplay=1` : url;
+                    }
+
+                    // 2. Dailymotion Embed
+                    if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
                         const match = url.match(/video\/([\w]+)/);
                         const dmId = match ? match[1] : '';
-                        return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1&ui-start-screen-info=0`;
+                        return dmId ? `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1` : url;
                     }
+
+                    // 3. Archive.org Embed (After Hours TV solution)
+                    if (item.source_type === 'archive_org' || url.includes('archive.org')) {
+                        const match = url.match(/details\/([^\/\?#]+)/);
+                        const arcId = match ? match[1] : '';
+                        if (arcId) return `https://archive.org/embed/${arcId}?autoplay=1`;
+                        return url.replace('/download/', '/embed/');
+                    }
+
                     return item.stream_url || url;
                 },
 
@@ -280,7 +297,7 @@
     <div x-show="showSidebar" class="fixed inset-0 z-50 flex" x-cloak>
         <div @click="showSidebar = false" class="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"></div>
 
-        <div class="relative bg-gray-900 border-r border-gray-800 w-72 h-full p-6 flex flex-col justify-between shadow-2xl z-10 transform transition-transform duration-300 pt-12 sm:pt-14">
+        <div class="relative bg-gray-900 border-r border-gray-800 w-72 h-full p-6 flex flex-col justify-between shadow-2xl z-10 transform transition-transform duration-300 pt-14 sm:pt-16 pb-12">
             <div class="space-y-6">
                 <div class="flex items-center justify-between border-b border-gray-800 pb-4">
                     <div class="flex items-center space-x-2">
@@ -323,7 +340,7 @@
                 </div>
             </div>
 
-            <div class="space-y-2 pt-4 border-t border-gray-800 pb-6">
+            <div class="space-y-2 pt-4 border-t border-gray-800 pb-8">
                 <button @click="syncGitHubCatalog(true); showSidebar = false" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-200 font-semibold py-2.5 rounded-xl transition flex items-center justify-center space-x-2 text-xs border border-gray-700">
                     <i class="fa-brands fa-github text-purple-400"></i><span>Sync GitHub Catalog</span>
                 </button>
@@ -332,7 +349,7 @@
     </div>
 
     <!-- Navigation Header -->
-    <nav class="fixed top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/80 to-transparent px-4 sm:px-8 pt-10 sm:pt-12 pb-4 flex items-center justify-between transition-all duration-300">
+    <nav class="fixed top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/80 to-transparent px-4 sm:px-8 pt-12 sm:pt-14 pb-4 flex items-center justify-between transition-all duration-300">
         <div class="flex items-center space-x-4 sm:space-x-8">
             <button @click="showSidebar = true" class="text-gray-300 hover:text-white text-xl p-1 focus:outline-none" title="Expand Menu">
                 <i class="fa-solid fa-bars"></i>
@@ -369,7 +386,7 @@
     </nav>
 
     <!-- Main Hero Banner (Top Featured Title) -->
-    <div x-show="featuredMedia" class="relative w-full h-[70vh] sm:h-[80vh] bg-cover bg-center flex items-end pt-28 sm:pt-36 pb-12 px-6 sm:px-12"
+    <div x-show="featuredMedia" class="relative w-full h-[70vh] sm:h-[80vh] bg-cover bg-center flex items-end pt-32 sm:pt-40 pb-16 px-6 sm:px-12"
         :style="featuredMedia ? `background-image: url('${featuredMedia.backdrop_url || featuredMedia.poster_url}')` : ''">
         <div class="absolute inset-0 hero-gradient"></div>
 
@@ -395,8 +412,8 @@
         </div>
     </div>
 
-    <!-- Content Rows -->
-    <div class="px-4 sm:px-12 pb-16 space-y-10 relative z-20 -mt-10">
+    <!-- Content Rows (Extra Bottom Padding pb-36 for Android Nav Bar) -->
+    <div class="px-4 sm:px-12 pb-36 sm:pb-40 space-y-10 relative z-20 -mt-10">
 
         <!-- Search Results Row (If Searching) -->
         <template x-if="searchQuery.trim() !== ''">
@@ -491,7 +508,7 @@
     </div>
 
     <!-- Dedicated Show/Movie Details Page Modal Overlay -->
-    <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 pt-14 sm:pt-16 animate-fade-in" x-cloak>
+    <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 pt-16 sm:pt-20 pb-28 animate-fade-in" x-cloak>
         <div class="max-w-5xl mx-auto bg-gray-900 border border-gray-800 rounded-3xl overflow-hidden shadow-2xl relative my-6">
             <button @click="closeDetails()" class="absolute top-6 right-6 z-30 w-10 h-10 rounded-full bg-black/80 hover:bg-black border border-gray-700 text-white flex items-center justify-center transition">
                 <i class="fa-solid fa-xmark text-lg"></i>
@@ -554,7 +571,7 @@
 
     <!-- Video Player Modal Overlay -->
     <template x-if="activePlayerMedia">
-        <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-4 sm:p-8 pt-12 sm:pt-16 animate-fade-in">
+        <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-4 sm:p-8 pt-16 sm:pt-20 pb-20 animate-fade-in">
             <div class="w-full flex items-center justify-between pb-4 border-b border-gray-800">
                 <div class="flex items-center space-x-3">
                     <div class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></div>
@@ -572,12 +589,14 @@
             </div>
 
             <div class="w-full max-w-5xl my-auto aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative">
-                <template x-if="activePlayerMedia.source_type === 'direct_link' || activePlayerMedia.source_type === 'archive_org'">
+                <!-- Direct MP4 Player -->
+                <template x-if="activePlayerMedia.source_type === 'direct_link'">
                     <video :src="activePlayerMedia.stream_url || activePlayerMedia.source_url" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
                 </template>
 
-                <template x-if="activePlayerMedia.source_type === 'youtube' || activePlayerMedia.source_type === 'dailymotion'">
-                    <iframe :src="getEmbedUrl(activePlayerMedia)" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="no-referrer" allowfullscreen></iframe>
+                <!-- YouTube, Dailymotion, Archive.org iFrame Player (After Hours TV solution) -->
+                <template x-if="activePlayerMedia.source_type !== 'direct_link'">
+                    <iframe :src="getEmbedUrl(activePlayerMedia)" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
                 </template>
             </div>
 
