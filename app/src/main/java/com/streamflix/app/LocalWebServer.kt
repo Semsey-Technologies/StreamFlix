@@ -9,7 +9,7 @@ class LocalWebServer(private val context: Context, port: Int = 9090) : NanoHTTPD
     override fun serve(session: IHTTPSession): Response {
         val uri = session.uri
 
-        return try {
+        val response = try {
             if (uri == "/" || uri == "/index.html") {
                 val inputStream: InputStream = context.assets.open("www/index.html")
                 val html = inputStream.bufferedReader().use { it.readText() }
@@ -23,6 +23,11 @@ class LocalWebServer(private val context: Context, port: Int = 9090) : NanoHTTPD
         } catch (e: Exception) {
             newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "File not found: ${e.message}")
         }
+
+        response.addHeader("Cache-Control", "no-cache, no-store, must-revalidate")
+        response.addHeader("Pragma", "no-cache")
+        response.addHeader("Expires", "0")
+        return response
     }
 
     private fun resolveMimeType(path: String): String {

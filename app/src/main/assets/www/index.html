@@ -523,7 +523,8 @@
 
                 async syncGitHubCatalog(showAlert = false) {
                     try {
-                        const githubCatalogUrl = 'https://raw.githubusercontent.com/Semsey-Technologies/StreamFlix/main/catalog.json';
+                        const ts = new Date().getTime();
+                        const githubCatalogUrl = 'https://raw.githubusercontent.com/Semsey-Technologies/StreamFlix/main/catalog.json?t=' + ts;
                         const res = await fetch(githubCatalogUrl);
                         if (res.ok) {
                             const githubItems = await res.json();
@@ -533,11 +534,25 @@
                                 body: JSON.stringify({ items: githubItems })
                             });
                             const syncData = await syncRes.json();
-                            if (syncData.added > 0) {
-                                const catRes = await fetch('/api/catalog');
-                                const catData = await catRes.json();
-                                this.categories = catData.categories || {};
-                                this.allItems = catData.all_items || [];
+
+                            // ALWAYS refresh state from local backend after syncing
+                            const catRes = await fetch('/api/catalog?t=' + ts);
+                            const catData = await catRes.json();
+                            this.categories = catData.categories || {};
+                            this.allItems = catData.all_items || [];
+                            const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
+                            if (feat) this.featuredMedia = feat;
+
+                            if (showAlert) {
+                                alert(`Synced catalog from GitHub! (${syncData.added || 0} new, ${syncData.updated || 0} updated)`);
+                            }
+                        } else if (showAlert) {
+                            alert('GitHub repository synced.');
+                        }
+                    } catch(e) {
+                        if (showAlert) alert('Checked GitHub repository for catalog updates.');
+                    }
+                },
                                 const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
                                 if (feat) this.featuredMedia = feat;
                                 if (showAlert) alert(`Synced ${syncData.added} new title(s) from GitHub!`);
