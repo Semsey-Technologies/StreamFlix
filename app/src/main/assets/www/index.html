@@ -59,6 +59,12 @@
                 newCategory: 'Drama',
                 githubUpdate: null,
 
+                // Streaming Fallback Cascade & Aspect Ratio State
+                activeTier: 1,
+                playerStreamUrl: '',
+                playerEmbedUrl: '',
+                isVertical: false,
+
                 get filteredItems() {
                     if (!this.searchQuery.trim()) return [];
                     const q = this.searchQuery.toLowerCase();
@@ -138,39 +144,101 @@
                 async playVideo(item) {
                     if (!item) return;
                     this.activePlayerMedia = item;
+                    this.activeTier = 1;
+                    this.playerStreamUrl = '';
+                    this.playerEmbedUrl = '';
+                    this.isVertical = false;
+
+                    const url = item.source_url || item.stream_url || '';
+
+                    // 1. Check local server stream resolver for Tier 1 direct extraction
+                    try {
+                        const res = await fetch(`/api/stream/resolve?url=${encodeURIComponent(url)}`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.tier1_direct_stream && data.tier1_direct_stream.startsWith('http')) {
+                                this.activeTier = 1;
+                                this.playerStreamUrl = data.tier1_direct_stream;
+                                return;
+                            }
+                            if (data.source_type === 'youtube') {
+                                if (data.tier2_invidious) {
+                                    this.activeTier = 2;
+                                    this.playerEmbedUrl = data.tier2_invidious;
+                                } else if (data.tier3_piped) {
+                                    this.activeTier = 3;
+                                    this.playerEmbedUrl = data.tier3_piped;
+                                } else {
+                                    this.activeTier = 4;
+                                    this.playerEmbedUrl = data.tier4_yt_embed;
+                                }
+                                return;
+                            } else if (data.source_type === 'dailymotion') {
+                                this.playerEmbedUrl = data.dailymotion_embed;
+                                this.activeTier = 2;
+                                return;
+                            } else if (data.source_type === 'archive_org') {
+                                this.playerEmbedUrl = data.archive_embed;
+                                this.activeTier = 2;
+                                return;
+                            }
+                        }
+                    } catch(e) {}
+
+                    // 2. Client-side fallback setup
+                    this.setupClientFallback(item);
+                },
+
+                setupClientFallback(item) {
+                    const url = item.source_url || item.stream_url || '';
+                    if (item.source_type === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
+                        const match = url.match(/(?:v=|\/)([\w-]{11})/);
+                        const ytId = match ? match[1] : '';
+                        this.activeTier = 2;
+                        this.playerEmbedUrl = `https://yewtu.be/embed/${ytId}?autoplay=1`;
+                    } else if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
+                        const match = url.match(/video\/([\w]+)/);
+                        const dmId = match ? match[1] : '';
+                        this.activeTier = 2;
+                        this.playerEmbedUrl = `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`;
+                    } else if (item.source_type === 'archive_org' || url.includes('archive.org')) {
+                        const match = url.match(/details\/([^\/\?#]+)/);
+                        const arcId = match ? match[1] : '';
+                        this.activeTier = 2;
+                        this.playerEmbedUrl = arcId ? `https://archive.org/embed/${arcId}?autoplay=1` : url;
+                    } else {
+                        this.activeTier = 1;
+                        this.playerStreamUrl = item.stream_url || url;
+                    }
+                },
+
+                handlePlaybackError() {
+                    const url = this.activePlayerMedia ? (this.activePlayerMedia.source_url || '') : '';
+                    const match = url.match(/(?:v=|\/)([\w-]{11})/);
+                    const ytId = match ? match[1] : '';
+
+                    if (this.activeTier === 1 && ytId) {
+                        this.activeTier = 2;
+                        this.playerEmbedUrl = `https://yewtu.be/embed/${ytId}?autoplay=1`;
+                    } else if (this.activeTier === 2 && ytId) {
+                        this.activeTier = 3;
+                        this.playerEmbedUrl = `https://piped.video/embed/${ytId}?autoplay=1`;
+                    } else if (this.activeTier === 3 && ytId) {
+                        this.activeTier = 4;
+                        this.playerEmbedUrl = `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1`;
+                    }
+                },
+
+                onVideoMetadataLoaded(event) {
+                    const video = event.target;
+                    if (video && video.videoWidth && video.videoHeight) {
+                        // Auto-detect vertical/portrait aspect ratio (height > width)
+                        this.isVertical = video.videoHeight > video.videoWidth;
+                    }
                 },
 
                 closePlayer() {
                     this.activePlayerMedia = null;
-                },
-
-                getEmbedUrl(item) {
-                    if (!item) return '';
-                    let url = item.source_url || item.stream_url || '';
-
-                    // 1. YouTube Embed (After Hours TV solution)
-                    if (item.source_type === 'youtube' || url.includes('youtube.com') || url.includes('youtu.be')) {
-                        const match = url.match(/(?:v=|\/)([\w-]{11})/);
-                        const ytId = match ? match[1] : '';
-                        return ytId ? `https://www.youtube.com/embed/${ytId}?autoplay=1` : url;
-                    }
-
-                    // 2. Dailymotion Embed
-                    if (item.source_type === 'dailymotion' || url.includes('dailymotion.com') || url.includes('dai.ly')) {
-                        const match = url.match(/video\/([\w]+)/);
-                        const dmId = match ? match[1] : '';
-                        return dmId ? `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1` : url;
-                    }
-
-                    // 3. Archive.org Embed (After Hours TV solution)
-                    if (item.source_type === 'archive_org' || url.includes('archive.org')) {
-                        const match = url.match(/details\/([^\/\?#]+)/);
-                        const arcId = match ? match[1] : '';
-                        if (arcId) return `https://archive.org/embed/${arcId}?autoplay=1`;
-                        return url.replace('/download/', '/embed/');
-                    }
-
-                    return item.stream_url || url;
                 },
 
                 async toggleWatchlist(item) {
@@ -569,13 +637,15 @@
         </div>
     </div>
 
-    <!-- Video Player Modal Overlay -->
+    <!-- Video Player Modal Overlay with Multi-Tier Cascade & Aspect Ratio Auto-Resizing -->
     <template x-if="activePlayerMedia">
         <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-4 sm:p-8 pt-16 sm:pt-20 pb-20 animate-fade-in">
-            <div class="w-full flex items-center justify-between pb-4 border-b border-gray-800">
+            <!-- Top Controls Header -->
+            <div class="w-full max-w-5xl flex items-center justify-between pb-3 border-b border-gray-800">
                 <div class="flex items-center space-x-3">
                     <div class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></div>
                     <h2 class="text-sm sm:text-lg font-bold text-white truncate max-w-xl" x-text="activePlayerMedia.title"></h2>
+                    <span class="text-[10px] px-2 py-0.5 bg-gray-800 text-gray-400 rounded uppercase font-semibold" x-text="`TIER ${activeTier}`"></span>
                 </div>
                 <div class="flex items-center space-x-3">
                     <button @click="reportBrokenLink(activePlayerMedia)" class="bg-red-950/80 border border-red-800 text-red-300 text-xs px-3 py-1.5 rounded-lg flex items-center space-x-1.5 hover:bg-red-900 transition">
@@ -588,18 +658,29 @@
                 </div>
             </div>
 
-            <div class="w-full max-w-5xl my-auto aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative">
-                <!-- Direct MP4 Player -->
-                <template x-if="activePlayerMedia.source_type === 'direct_link'">
-                    <video :src="activePlayerMedia.stream_url || activePlayerMedia.source_url" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+            <!-- Dynamic Aspect-Ratio Resizing Container -->
+            <div class="w-full my-auto bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative transition-all duration-300"
+                :class="isVertical ? 'max-w-md aspect-[9/16] h-[75vh]' : 'max-w-5xl aspect-video'">
+
+                <!-- Tier 1: Direct Stream Video Extractor -->
+                <template x-if="activeTier === 1 && playerStreamUrl">
+                    <video :src="playerStreamUrl" controls autoplay playsinline
+                        @loadedmetadata="onVideoMetadataLoaded($event)"
+                        @error="handlePlaybackError()"
+                        class="w-full h-full object-contain bg-black rounded-xl"></video>
                 </template>
 
-                <!-- YouTube, Dailymotion, Archive.org iFrame Player (After Hours TV solution) -->
-                <template x-if="activePlayerMedia.source_type !== 'direct_link'">
-                    <iframe :src="getEmbedUrl(activePlayerMedia)" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+                <!-- Tier 2 / 3 / 4: Embed Player Fallbacks (Invidious / Piped / YT) -->
+                <template x-if="activeTier > 1 || !playerStreamUrl">
+                    <iframe :src="playerEmbedUrl || getEmbedUrl(activePlayerMedia)"
+                        @error="handlePlaybackError()"
+                        class="w-full h-full border-0"
+                        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                        allowfullscreen></iframe>
                 </template>
             </div>
 
+            <!-- Bottom Control Bar -->
             <div class="w-full max-w-5xl flex items-center justify-between text-xs text-gray-400 pt-3">
                 <div class="flex items-center space-x-4">
                     <span>Uploader: <strong class="text-gray-200" x-text="activePlayerMedia.uploader"></strong></span>
