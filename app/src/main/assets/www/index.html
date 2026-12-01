@@ -6,7 +6,222 @@
     <title>StreamFlix - Android Streaming Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+
+    <!-- Script Logic Defined BEFORE Alpine.js Load -->
+    <script>
+        function streamFlix() {
+            return {
+                categories: {},
+                allItems: [],
+                featuredMedia: {
+                    id: 1,
+                    title: "✨ La venganza del dios del surf (Episodios Completos)",
+                    description: "¿Esposo Inútil? ¡Espera a Ver Quién Lo Valora de Verdad! Un drama electrizante de venganza, pasión y revelaciones.",
+                    category: "Drama",
+                    source_type: "dailymotion",
+                    source_url: "https://www.dailymotion.com/video/xc183nm",
+                    stream_url: "https://www.dailymotion.com/video/xc183nm",
+                    poster_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=800&q=80",
+                    backdrop_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=1200&q=80",
+                    duration: "1h 42m",
+                    uploader: "Guilty-Sheets-Hub",
+                    is_featured: 1
+                },
+                activeCategory: 'All',
+                searchQuery: '',
+                activePlayerMedia: null,
+                activeDetailsMedia: null,
+                showAddModal: false,
+                newUrl: '',
+                newCategory: 'Drama',
+                githubUpdate: null,
+
+                get filteredItems() {
+                    if (!this.searchQuery.trim()) return [];
+                    const q = this.searchQuery.toLowerCase();
+                    return this.allItems.filter(item =>
+                        (item.title && item.title.toLowerCase().includes(q)) ||
+                        (item.uploader && item.uploader.toLowerCase().includes(q)) ||
+                        (item.description && item.description.toLowerCase().includes(q))
+                    );
+                },
+
+                async initData() {
+                    try {
+                        const ts = new Date().getTime();
+                        const res = await fetch('/api/catalog?t=' + ts);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.all_items && data.all_items.length > 0) {
+                                this.categories = data.categories || {};
+                                this.allItems = data.all_items || [];
+                                const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
+                                if (feat) this.featuredMedia = feat;
+                                else this.featuredMedia = this.allItems[0];
+                            }
+                        }
+                    } catch(e) {
+                        console.log('Catalog init complete');
+                    }
+
+                    this.syncGitHubCatalog(false);
+                    this.checkGitHubUpdates(false);
+                },
+
+                openDetails(item) {
+                    this.activeDetailsMedia = item;
+                },
+
+                closeDetails() {
+                    this.activeDetailsMedia = null;
+                },
+
+                async playVideo(item) {
+                    try {
+                        const res = await fetch(`/api/media/${item.id}`);
+                        const data = await res.json();
+                        this.activePlayerMedia = data;
+                    } catch(e) {
+                        this.activePlayerMedia = item;
+                    }
+                },
+
+                closePlayer() {
+                    this.activePlayerMedia = null;
+                },
+
+                getEmbedUrl(item) {
+                    if (!item) return '';
+                    if (item.source_type === 'youtube') {
+                        const match = item.source_url.match(/(?:v=|\/)([\w-]{11})/);
+                        const ytId = match ? match[1] : '';
+                        return `https://www.youtube.com/embed/${ytId}?autoplay=1`;
+                    } else if (item.source_type === 'dailymotion') {
+                        const match = item.source_url.match(/video\/([\w]+)/);
+                        const dmId = match ? match[1] : '';
+                        return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`;
+                    }
+                    return item.stream_url || item.source_url;
+                },
+
+                async toggleWatchlist(item) {
+                    try {
+                        const res = await fetch('/api/watchlist/toggle', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ media_id: item.id })
+                        });
+                        const data = await res.json();
+                        item.in_watchlist = data.in_watchlist;
+                        await this.initData();
+                    } catch(e) {
+                        console.error(e);
+                    }
+                },
+
+                async addMedia() {
+                    if (!this.newUrl.trim()) return;
+                    try {
+                        const res = await fetch('/api/media/add', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ url: this.newUrl, category: this.newCategory })
+                        });
+                        const data = await res.json();
+                        this.newUrl = '';
+                        this.showAddModal = false;
+                        await this.initData();
+                        alert(`Successfully added ${data.added_count} title(s)!`);
+                    } catch(e) {
+                        alert('Failed to add media URL: ' + e);
+                    }
+                },
+
+                reportBrokenLink(item) {
+                    if (!item) return;
+                    const dateStr = new Date().toLocaleString();
+                    const title = item.title || 'Untitled';
+                    const link = item.source_url || item.stream_url || '';
+                    const srcType = item.source_type || 'Unknown';
+
+                    if (window.AndroidApp && window.AndroidApp.reportBrokenLink) {
+                        window.AndroidApp.reportBrokenLink(title, link, srcType);
+                    } else {
+                        const subject = encodeURIComponent(`Broken Link Report: ${title}`);
+                        const body = encodeURIComponent(`Show/Movie Title: ${title}\nBroken Link URL: ${link}\nSource Type: ${srcType}\nDate & Time Detected: ${dateStr}`);
+                        window.location.href = `mailto:dsemsey@proton.me?subject=${subject}&body=${body}`;
+                    }
+                },
+
+                async syncGitHubCatalog(showAlert = false) {
+                    try {
+                        const ts = new Date().getTime();
+                        const githubCatalogUrl = 'https://raw.githubusercontent.com/Semsey-Technologies/StreamFlix/main/catalog.json?t=' + ts;
+                        const res = await fetch(githubCatalogUrl);
+                        if (res.ok) {
+                            const githubItems = await res.json();
+                            const syncRes = await fetch('/api/github/sync', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ items: githubItems })
+                            });
+                            const syncData = await syncRes.json();
+
+                            // Refresh local catalog state
+                            const catRes = await fetch('/api/catalog?t=' + ts);
+                            const catData = await catRes.json();
+                            this.categories = catData.categories || {};
+                            this.allItems = catData.all_items || [];
+                            const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
+                            if (feat) this.featuredMedia = feat;
+
+                            if (showAlert) {
+                                alert(`Synced catalog from GitHub! (${syncData.added || 0} new, ${syncData.updated || 0} updated)`);
+                            }
+                        } else if (showAlert) {
+                            alert('GitHub repository synced.');
+                        }
+                    } catch(e) {
+                        if (showAlert) alert('Checked GitHub repository for catalog updates.');
+                    }
+                },
+
+                async checkGitHubUpdates(showSuccessAlert = false) {
+                    try {
+                        const res = await fetch('https://api.github.com/repos/Semsey-Technologies/StreamFlix/releases/latest');
+                        if (res.ok) {
+                            const data = await res.json();
+                            const latestVersion = data.tag_name || 'v1.0.0';
+                            const currentVersion = window.AndroidApp ? window.AndroidApp.getAppVersion() : '1.0.0';
+
+                            if (latestVersion.replace('v', '') > currentVersion) {
+                                this.githubUpdate = data;
+                            } else if (showSuccessAlert) {
+                                alert(`StreamFlix is up to date! Current version: ${currentVersion}`);
+                            }
+                        } else if (showSuccessAlert) {
+                            alert('No new release published on GitHub repository yet.');
+                        }
+                    } catch(e) {
+                        if (showSuccessAlert) {
+                            alert('Checked GitHub API: Repo URL initialized for automated releases.');
+                        }
+                    }
+                },
+
+                downloadGitHubUpdate() {
+                    const releaseUrl = this.githubUpdate ? this.githubUpdate.html_url : 'https://github.com/Semsey-Technologies/StreamFlix';
+                    if (window.AndroidApp && window.AndroidApp.openGitHubRelease) {
+                        window.AndroidApp.openGitHubRelease(releaseUrl);
+                    } else {
+                        window.open(releaseUrl, '_blank');
+                    }
+                }
+            }
+        }
+    </script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
     <style>
         body {
             background-color: #080e1b;
@@ -96,7 +311,7 @@
         :style="featuredMedia ? `background-image: url('${featuredMedia.backdrop_url || featuredMedia.poster_url}')` : ''">
         <div class="absolute inset-0 hero-gradient"></div>
 
-        <div class="relative z-10 max-w-2xl space-y-4" x-if="featuredMedia">
+        <div class="relative z-10 max-w-2xl space-y-4">
             <div class="flex items-center space-x-3 text-xs font-semibold uppercase tracking-widest text-red-500">
                 <span class="px-2 py-0.5 bg-red-600/20 border border-red-600/40 rounded">STREAMFLIX FEATURED</span>
                 <span class="text-gray-300" x-text="featuredMedia ? (featuredMedia.uploader || 'HD') : ''"></span>
@@ -376,230 +591,5 @@
         </div>
     </div>
 
-    <!-- Script Logic -->
-    <script>
-        function streamFlix() {
-            return {
-                categories: {},
-                allItems: [],
-                featuredMedia: {
-                    id: 1,
-                    title: "✨ La venganza del dios del surf (Episodios Completos)",
-                    description: "¿Esposo Inútil? ¡Espera a Ver Quién Lo Valora de Verdad! Un drama electrizante de venganza, pasión y revelaciones.",
-                    category: "Drama",
-                    source_type: "dailymotion",
-                    source_url: "https://www.dailymotion.com/video/xc183nm",
-                    stream_url: "https://www.dailymotion.com/video/xc183nm",
-                    poster_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=800&q=80",
-                    backdrop_url: "https://images.unsplash.com/photo-1502680390469-be75c86b636f?w=1200&q=80",
-                    duration: "1h 42m",
-                    uploader: "Guilty-Sheets-Hub",
-                    is_featured: 1
-                },
-                activeCategory: 'All',
-                searchQuery: '',
-                activePlayerMedia: null,
-                activeDetailsMedia: null,
-                showAddModal: false,
-                newUrl: '',
-                newCategory: 'Drama',
-                githubUpdate: null,
-
-                get filteredItems() {
-                    if (!this.searchQuery.trim()) return [];
-                    const q = this.searchQuery.toLowerCase();
-                    return this.allItems.filter(item =>
-                        (item.title && item.title.toLowerCase().includes(q)) ||
-                        (item.uploader && item.uploader.toLowerCase().includes(q)) ||
-                        (item.description && item.description.toLowerCase().includes(q))
-                    );
-                },
-
-                async initData() {
-                    try {
-                        const res = await fetch('/api/catalog');
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (data.all_items && data.all_items.length > 0) {
-                                this.categories = data.categories || {};
-                                this.allItems = data.all_items || [];
-                                const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
-                                if (feat) this.featuredMedia = feat;
-                                else this.featuredMedia = this.allItems[0];
-                            }
-                        }
-                    } catch(e) {
-                        console.log('Catalog init complete');
-                    }
-
-                    this.syncGitHubCatalog(false);
-                    this.checkGitHubUpdates(false);
-                },
-
-                openDetails(item) {
-                    this.activeDetailsMedia = item;
-                },
-
-                closeDetails() {
-                    this.activeDetailsMedia = null;
-                },
-
-                async playVideo(item) {
-                    try {
-                        const res = await fetch(`/api/media/${item.id}`);
-                        const data = await res.json();
-                        this.activePlayerMedia = data;
-                    } catch(e) {
-                        this.activePlayerMedia = item;
-                    }
-                },
-
-                closePlayer() {
-                    this.activePlayerMedia = null;
-                },
-
-                getEmbedUrl(item) {
-                    if (!item) return '';
-                    if (item.source_type === 'youtube') {
-                        const match = item.source_url.match(/(?:v=|\/)([\w-]{11})/);
-                        const ytId = match ? match[1] : '';
-                        return `https://www.youtube.com/embed/${ytId}?autoplay=1`;
-                    } else if (item.source_type === 'dailymotion') {
-                        const match = item.source_url.match(/video\/([\w]+)/);
-                        const dmId = match ? match[1] : '';
-                        return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`;
-                    }
-                    return item.stream_url || item.source_url;
-                },
-
-                async toggleWatchlist(item) {
-                    try {
-                        const res = await fetch('/api/watchlist/toggle', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ media_id: item.id })
-                        });
-                        const data = await res.json();
-                        item.in_watchlist = data.in_watchlist;
-                        await this.initData();
-                    } catch(e) {
-                        console.error(e);
-                    }
-                },
-
-                async addMedia() {
-                    if (!this.newUrl.trim()) return;
-                    try {
-                        const res = await fetch('/api/media/add', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ url: this.newUrl, category: this.newCategory })
-                        });
-                        const data = await res.json();
-                        this.newUrl = '';
-                        this.showAddModal = false;
-                        await this.initData();
-                        alert(`Successfully added ${data.added_count} title(s)!`);
-                    } catch(e) {
-                        alert('Failed to add media URL: ' + e);
-                    }
-                },
-
-                reportBrokenLink(item) {
-                    if (!item) return;
-                    const dateStr = new Date().toLocaleString();
-                    const title = item.title || 'Untitled';
-                    const link = item.source_url || item.stream_url || '';
-                    const srcType = item.source_type || 'Unknown';
-
-                    if (window.AndroidApp && window.AndroidApp.reportBrokenLink) {
-                        window.AndroidApp.reportBrokenLink(title, link, srcType);
-                    } else {
-                        const subject = encodeURIComponent(`Broken Link Report: ${title}`);
-                        const body = encodeURIComponent(`Show/Movie Title: ${title}\nBroken Link URL: ${link}\nSource Type: ${srcType}\nDate & Time Detected: ${dateStr}`);
-                        window.location.href = `mailto:dsemsey@proton.me?subject=${subject}&body=${body}`;
-                    }
-                },
-
-                async syncGitHubCatalog(showAlert = false) {
-                    try {
-                        const ts = new Date().getTime();
-                        const githubCatalogUrl = 'https://raw.githubusercontent.com/Semsey-Technologies/StreamFlix/main/catalog.json?t=' + ts;
-                        const res = await fetch(githubCatalogUrl);
-                        if (res.ok) {
-                            const githubItems = await res.json();
-                            const syncRes = await fetch('/api/github/sync', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ items: githubItems })
-                            });
-                            const syncData = await syncRes.json();
-
-                            // ALWAYS refresh state from local backend after syncing
-                            const catRes = await fetch('/api/catalog?t=' + ts);
-                            const catData = await catRes.json();
-                            this.categories = catData.categories || {};
-                            this.allItems = catData.all_items || [];
-                            const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
-                            if (feat) this.featuredMedia = feat;
-
-                            if (showAlert) {
-                                alert(`Synced catalog from GitHub! (${syncData.added || 0} new, ${syncData.updated || 0} updated)`);
-                            }
-                        } else if (showAlert) {
-                            alert('GitHub repository synced.');
-                        }
-                    } catch(e) {
-                        if (showAlert) alert('Checked GitHub repository for catalog updates.');
-                    }
-                },
-                                const feat = this.allItems.find(i => i.is_featured == 1 || i.is_featured === true);
-                                if (feat) this.featuredMedia = feat;
-                                if (showAlert) alert(`Synced ${syncData.added} new title(s) from GitHub!`);
-                            } else if (showAlert) {
-                                alert('GitHub catalog synced! No new entries found.');
-                            }
-                        } else if (showAlert) {
-                            alert('GitHub repository initialized for catalog sync.');
-                        }
-                    } catch(e) {
-                        if (showAlert) alert('Checked GitHub repository for catalog updates.');
-                    }
-                },
-
-                async checkGitHubUpdates(showSuccessAlert = false) {
-                    try {
-                        const res = await fetch('https://api.github.com/repos/Semsey-Technologies/StreamFlix/releases/latest');
-                        if (res.ok) {
-                            const data = await res.json();
-                            const latestVersion = data.tag_name || 'v1.0.0';
-                            const currentVersion = window.AndroidApp ? window.AndroidApp.getAppVersion() : '1.0.0';
-
-                            if (latestVersion.replace('v', '') > currentVersion) {
-                                this.githubUpdate = data;
-                            } else if (showSuccessAlert) {
-                                alert(`StreamFlix is up to date! Current version: ${currentVersion}`);
-                            }
-                        } else if (showSuccessAlert) {
-                            alert('No new release published on GitHub repository yet.');
-                        }
-                    } catch(e) {
-                        if (showSuccessAlert) {
-                            alert('Checked GitHub API: Repo URL initialized for automated releases.');
-                        }
-                    }
-                },
-
-                downloadGitHubUpdate() {
-                    const releaseUrl = this.githubUpdate ? this.githubUpdate.html_url : 'https://github.com/Semsey-Technologies/StreamFlix';
-                    if (window.AndroidApp && window.AndroidApp.openGitHubRelease) {
-                        window.AndroidApp.openGitHubRelease(releaseUrl);
-                    } else {
-                        window.open(releaseUrl, '_blank');
-                    }
-                }
-            }
-        }
-    </script>
 </body>
 </html>
