@@ -134,11 +134,11 @@
                     if (item.source_type === 'youtube') {
                         const match = item.source_url.match(/(?:v=|\/)([\w-]{11})/);
                         const ytId = match ? match[1] : '';
-                        return `https://www.youtube.com/embed/${ytId}?autoplay=1`;
+                        return `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&enablejsapi=1&rel=0`;
                     } else if (item.source_type === 'dailymotion') {
                         const match = item.source_url.match(/video\/([\w]+)/);
                         const dmId = match ? match[1] : '';
-                        return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1`;
+                        return `https://www.dailymotion.com/embed/video/${dmId}?autoplay=1&ui-start-screen-info=0`;
                     }
                     return item.stream_url || item.source_url;
                 },
@@ -291,7 +291,7 @@
     <div x-show="showSidebar" class="fixed inset-0 z-50 flex" x-cloak>
         <div @click="showSidebar = false" class="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"></div>
 
-        <div class="relative bg-gray-900 border-r border-gray-800 w-72 h-full p-6 flex flex-col justify-between shadow-2xl z-10 transform transition-transform duration-300">
+        <div class="relative bg-gray-900 border-r border-gray-800 w-72 h-full p-6 flex flex-col justify-between shadow-2xl z-10 transform transition-transform duration-300 pt-12 sm:pt-14">
             <div class="space-y-6">
                 <div class="flex items-center justify-between border-b border-gray-800 pb-4">
                     <div class="flex items-center space-x-2">
@@ -334,7 +334,7 @@
                 </div>
             </div>
 
-            <div class="space-y-2 pt-4 border-t border-gray-800">
+            <div class="space-y-2 pt-4 border-t border-gray-800 pb-6">
                 <button @click="showAddModal = true; showSidebar = false" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl transition flex items-center justify-center space-x-2 text-xs shadow-lg">
                     <i class="fa-solid fa-plus"></i><span>Add Video URL</span>
                 </button>
@@ -348,7 +348,6 @@
     <!-- Navigation Header -->
     <nav class="fixed top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/80 to-transparent px-4 sm:px-8 pt-10 sm:pt-12 pb-4 flex items-center justify-between transition-all duration-300">
         <div class="flex items-center space-x-4 sm:space-x-8">
-            <!-- Expand Navigation Sidebar Button -->
             <button @click="showSidebar = true" class="text-gray-300 hover:text-white text-xl p-1 focus:outline-none" title="Expand Menu">
                 <i class="fa-solid fa-bars"></i>
             </button>
@@ -425,7 +424,7 @@
                     <span>Search Results for "<span x-text="searchQuery"></span>"</span>
                 </h2>
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                    <template x-for="item in filteredItems" :key="item.id">
+                    <template x-for="item in filteredItems" :key="item.id || item.source_url">
                         <div class="poster-card cursor-pointer group bg-gray-900/80 rounded-xl overflow-hidden border border-gray-800" @click="openDetails(item)">
                             <div class="relative aspect-[2/3] bg-gray-950 overflow-hidden">
                                 <img :src="item.poster_url" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="Poster">
@@ -469,7 +468,7 @@
                         <!-- Horizontal Scroll Container -->
                         <div class="relative group/row">
                             <div class="flex space-x-4 overflow-x-auto row-scroll py-2 px-1">
-                                <template x-for="item in items" :key="item.id">
+                                <template x-for="item in items" :key="item.id || item.source_url">
                                     <div class="poster-card flex-none w-36 sm:w-48 cursor-pointer group bg-gray-900/90 rounded-xl overflow-hidden border border-gray-800/80 shadow-md"
                                         @click="openDetails(item)">
                                         <div class="relative aspect-[2/3] bg-gray-950 overflow-hidden">
@@ -518,10 +517,10 @@
     </div>
 
     <!-- Dedicated Show/Movie Details Page Modal Overlay -->
-    <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 animate-fade-in" x-cloak>
+    <div x-show="activeDetailsMedia" class="fixed inset-0 z-50 bg-black/95 overflow-y-auto p-4 sm:p-8 pt-14 sm:pt-16 animate-fade-in" x-cloak>
         <div class="max-w-5xl mx-auto bg-gray-900 border border-gray-800 rounded-3xl overflow-hidden shadow-2xl relative my-6">
             <!-- Close Button -->
-            <button @click="closeDetails()" class="absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-black/80 hover:bg-black border border-gray-700 text-white flex items-center justify-center transition">
+            <button @click="closeDetails()" class="absolute top-6 right-6 z-30 w-10 h-10 rounded-full bg-black/80 hover:bg-black border border-gray-700 text-white flex items-center justify-center transition">
                 <i class="fa-solid fa-xmark text-lg"></i>
             </button>
 
@@ -590,7 +589,7 @@
 
     <!-- Video Player Modal Overlay -->
     <template x-if="activePlayerMedia">
-        <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-2 sm:p-6 animate-fade-in">
+        <div class="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center p-4 sm:p-8 pt-12 sm:pt-16 animate-fade-in">
             <div class="w-full flex items-center justify-between pb-4 border-b border-gray-800">
                 <div class="flex items-center space-x-3">
                     <div class="w-3 h-3 rounded-full bg-red-600 animate-pulse"></div>
@@ -610,11 +609,11 @@
 
             <div class="w-full max-w-5xl my-auto aspect-video bg-black rounded-xl overflow-hidden shadow-2xl border border-gray-800 flex items-center justify-center relative">
                 <template x-if="activePlayerMedia.source_type === 'direct_link' || activePlayerMedia.source_type === 'archive_org'">
-                    <video :src="activePlayerMedia.resolved_stream_url || activePlayerMedia.stream_url" controls autoplay class="w-full h-full object-contain"></video>
+                    <video :src="activePlayerMedia.resolved_stream_url || activePlayerMedia.stream_url" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
                 </template>
 
                 <template x-if="activePlayerMedia.source_type === 'youtube' || activePlayerMedia.source_type === 'dailymotion'">
-                    <iframe :src="getEmbedUrl(activePlayerMedia)" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+                    <iframe :src="getEmbedUrl(activePlayerMedia)" class="w-full h-full border-0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="no-referrer" allowfullscreen></iframe>
                 </template>
             </div>
 
