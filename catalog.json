@@ -1,7 +1,8 @@
 [
   {
-    "title": "✨ La venganza del dios del surf",
-    "description": "¿Esposo Inútil? ¡Espera a Ver Quién Lo Valora de Verdad! Un drama electrizante de venganza, pasión y revelaciones.",
+    "id": "item_1",
+    "title": "\u2728 La venganza del dios del surf",
+    "description": "\u00bfEsposo In\u00fatil? \u00a1Espera a Ver Qui\u00e9n Lo Valora de Verdad! Un drama electrizante de venganza, pasi\u00f3n y revelaciones.",
     "category": "Drama",
     "source_type": "dailymotion",
     "source_url": "https://www.dailymotion.com/video/xc183nm",
@@ -13,6 +14,7 @@
     "is_featured": 1
   },
   {
+    "id": "item_2",
     "title": "Night of the Living Dead",
     "description": "A ragtag group of Pennsylvanians barricade themselves in an old farmhouse to remain safe from a horde of flesh-eating ghouls that are ravaging the Northeast.",
     "category": "Horror & Thriller",
@@ -22,10 +24,11 @@
     "poster_url": "https://m.media-amazon.com/images/M/MV5BZGMyZTA0MWEtZjczMS00ZDE5LTk1OTQtNmIxNGYzNDA2NDVhXkEyXkFqcGc@._V1_QL75_UY562_CR1,0,380,562_.jpg",
     "backdrop_url": "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=1200&q=80",
     "duration": "1h 36m",
-    "uploader": "1968 • Horror, Thriller",
+    "uploader": "1968 \u2022 Horror, Thriller",
     "is_featured": 0
   },
   {
+    "id": "item_3",
     "title": "Charade",
     "description": "Romance and intrigue ensue in Paris as a woman is pursued by several men who want to get their hands on a fortune her murdered husband had stolen.",
     "category": "Comedy",
@@ -35,10 +38,11 @@
     "poster_url": "https://m.media-amazon.com/images/M/MV5BM2FiMmFkNWItNzNmOS00MWQ3LWExNTUtZWJkOTBmNzg0ZWRjXkEyXkFqcGc@._V1_QL75_UX380_CR0,9,380,562_.jpg",
     "backdrop_url": "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80",
     "duration": "1h 53m",
-    "uploader": "1963 • Comedy, Mystery, Romance",
+    "uploader": "1963 \u2022 Comedy, Mystery, Romance",
     "is_featured": 0
   },
   {
+    "id": "item_4",
     "title": "Sintel",
     "description": "The film follows a girl named Sintel who is searching for a baby dragon she calls Scales across a magical fantasy landscape.",
     "category": "Animation & Anime",
@@ -48,7 +52,7 @@
     "poster_url": "https://m.media-amazon.com/images/M/MV5BMzc5NTUzNTgzMF5BMl5BanBnXkFtZTcwODcwMzQ5Mw@@._V1_SX300.jpg",
     "backdrop_url": "https://img.youtube.com/vi/eRsGyueVLvQ/maxresdefault.jpg",
     "duration": "15m",
-    "uploader": "2010 • Animation, Fantasy",
+    "uploader": "2010 \u2022 Animation, Fantasy",
     "is_featured": 0
   }
 ]
